@@ -7415,13 +7415,29 @@ dependencias(); escala(); actualizarPasos(); sondearTrabajos();
 <script src="/static/series.js"></script>
 <script src="/static/tablero.js"></script>
 <script>
+// clave de administrador (servidor público): se abre la página con ?clave=... y queda guardada en este navegador;
+// se manda en las peticiones de borrar
+(() => {
+  const u = new URL(location.href), c = u.searchParams.get("clave");
+  if (c !== null) {
+    if (c) localStorage.setItem("oro_clave", c); else localStorage.removeItem("oro_clave");
+    u.searchParams.delete("clave"); history.replaceState(null, "", u.toString());
+  }
+  const f0 = window.fetch.bind(window);
+  window.fetch = (url, op = {}) => {
+    const clave = localStorage.getItem("oro_clave");
+    if (clave && String(op.method || "GET").toUpperCase() === "DELETE") op = { ...op, headers: { ...(op.headers || {}), "X-Clave": clave } };
+    return f0(url, op);
+  };
+})();
 // modo demostración (servidor público): un aviso con sus límites
-fetch("/api/demo").then(r => r.json()).then(d => {
+fetch("/api/demo", { headers: localStorage.getItem("oro_clave") ? { "X-Clave": localStorage.getItem("oro_clave") } : {} }).then(r => r.json()).then(d => {
   if (!d.demo) return;
   const b = document.createElement("div");
   b.className = "aviso-demo";
   b.innerHTML = `<b>Demostración en línea.</b> Puedes abrir los mapas de muestra, crear partidas y mapas nuevos de hasta ${Number(d.max_celdas).toLocaleString("es")} celdas
-    (una simulación a la vez). Todo lo que crees se borra cuando el servidor se reinicia. <a href="https://github.com/Juansotag/cordillera-viva" target="_blank" rel="noopener">Código en GitHub</a>`;
+    (una simulación a la vez). Quedan ${Number(d.libre_mb / 1000).toLocaleString("es", { maximumFractionDigits: 1 })} GB libres en el servidor.
+    ${d.admin ? "<b>Modo administrador:</b> puedes borrar mapas y partidas." : ""} <a href="https://github.com/Juansotag/cordillera-viva" target="_blank" rel="noopener">Código en GitHub</a>`;
   document.body.prepend(b);
   // quien entra ve de una el mapa de muestra (si no hay otro abierto)
   setTimeout(async () => {

@@ -197,9 +197,14 @@ def api_cancelar(mid):
     return jsonify(ok=True)
 
 
+def _es_admin():
+    """¿La petición trae la clave de administrador? (encabezado X-Clave; la página la manda si se abrió con ?clave=)"""
+    return bool(mapas.CLAVE_ADMIN) and request.headers.get("X-Clave", "") == mapas.CLAVE_ADMIN
+
+
 @app.delete("/api/mapas/<mid>")
 def api_borrar(mid):
-    if mapas.DEMO:
+    if mapas.DEMO and not _es_admin():
         return jsonify(error="En la demostración no se borran mapas."), 403
     with CANDADO:
         ABIERTOS.pop(mid, None)
@@ -2386,7 +2391,8 @@ DEMO_MAX_PARTIDAS = 8
 @app.get("/api/demo")
 def api_demo():
     """¿Es una demostración? (la página muestra un aviso con sus límites)."""
-    return jsonify(demo=mapas.DEMO, max_celdas=mapas.DEMO_MAX_CELDAS if mapas.DEMO else None)
+    return jsonify(demo=mapas.DEMO, max_celdas=mapas.DEMO_MAX_CELDAS if mapas.DEMO else None,
+                   libre_mb=round(mapas.libre_mb()), admin=_es_admin())
 
 
 @app.post("/api/territorio/<mid>/partidas")
@@ -2398,6 +2404,11 @@ def api_ter_nueva(mid):
         carp = os.path.join(mapas.carpeta(mid), "partidas")
         if os.path.isdir(carp) and len(os.listdir(carp)) >= DEMO_MAX_PARTIDAS:
             return jsonify(error=f"En la demostración cada mapa admite hasta {DEMO_MAX_PARTIDAS} partidas."), 403
+        ny_, nx_ = tr["res"].z.shape
+        ok, nec, libre = mapas.hay_espacio(ny_ * nx_, mapas.BYTES_PARTIDA_CELDA)
+        if not ok:
+            return jsonify(error=f"El disco del servidor no tiene espacio para otra partida en este mapa (necesita unos "
+                                 f"{nec:,.0f} MB y quedan {libre:,.0f} MB).".replace(",", ".")), 507
     d = request.get_json(force=True) or {}
     pid = time.strftime("%Y%m%d-%H%M%S") + f"-{np.random.randint(1000, 9999)}"
     form = {"nombre": str(d.get("nombre") or "Partida")[:80], "semilla": int(d.get("semilla") or np.random.randint(1, 10**6)),
@@ -2420,7 +2431,7 @@ def api_ter_nueva(mid):
 
 @app.delete("/api/territorio/<mid>/<pid>")
 def api_ter_borrar(mid, pid):
-    if mapas.DEMO:
+    if mapas.DEMO and not _es_admin():
         return jsonify(error="En la demostración no se borran partidas."), 403
     with _CANDADO_P:
         c = PARTIDAS.pop((mid, pid), None)

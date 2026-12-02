@@ -46,6 +46,23 @@ DEMO_MAX_CELDAS = int(os.environ.get("ORO_DEMO_MAX_CELDAS", 1_000_000))
 DEMO_MAX_COLA = 3
 MAX_PARALELO = 1 if DEMO else 2        # simulaciones a la vez (el resto espera en cola)
 DEMO_DATOS = os.path.join(RAIZ, "demo", "mis_mapas")
+# en un servidor con volumen (p. ej. Railway), quien tenga esta clave puede borrar mapas y partidas aun en la demostración
+CLAVE_ADMIN = os.environ.get("ORO_ADMIN_CLAVE", "").strip()
+BYTES_MAPA_CELDA = 48                  # disco de un mapa guardado (GeoTIFF multibanda, capas, historia)
+BYTES_PARTIDA_CELDA = 110              # disco de una partida guardada
+
+
+def libre_mb():
+    """Espacio libre en el disco (o volumen) de los mapas, en MB."""
+    os.makedirs(CARPETA, exist_ok=True)
+    return shutil.disk_usage(CARPETA).free / 1e6
+
+
+def hay_espacio(celdas, por_celda, margen_mb=500):
+    """(¿cabe?, MB que necesita, MB libres) para guardar algo de 'celdas' celdas."""
+    necesita = celdas * por_celda / 1e6
+    libre = libre_mb()
+    return libre >= necesita + margen_mb, necesita, libre
 ACTIVOS = ("iniciando", "simulando", "analizando", "guardando")
 FINALES = ("listo", "error", "cancelado", "interrumpido")
 _CANDADO_PLAN = threading.Lock()       # planificar() se llama desde varios hilos del servidor
@@ -293,6 +310,10 @@ def crear(d: dict) -> str:
             raise ValueError(f"En la demostración los mapas nuevos pueden tener hasta {DEMO_MAX_CELDAS:,} celdas".replace(",", ".")
                              + " (por ejemplo, 10 × 10 km con celdas de 10 m). Este tendría "
                              + f"{est['nx'] * est['ny']:,}".replace(",", ".") + ".")
+        ok, nec, libre = hay_espacio(est["nx"] * est["ny"], BYTES_MAPA_CELDA)
+        if not ok:
+            raise ValueError(f"El disco del servidor no tiene espacio para este mapa (necesita unos {nec:,.0f} MB y quedan "
+                             f"{libre:,.0f} MB). Prueba uno más chico.".replace(",", "."))
         en_cola = sum(1 for m in listar() if m.get("estado") in ACTIVOS + ("en cola",))
         if en_cola >= DEMO_MAX_COLA:
             raise ValueError("En la demostración hay muchas simulaciones en cola. Espera a que terminen y vuelve a intentar.")
@@ -421,8 +442,6 @@ def sembrar_demo():
 
 
 def borrar(mid):
-    if DEMO:
-        raise PermissionError("En la demostración no se borran mapas.")
     cancelar(mid)
     c = carpeta(mid)
     for _ in range(10):

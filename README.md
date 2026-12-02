@@ -52,6 +52,10 @@ En Railway basta con crear un proyecto desde este repositorio de GitHub y genera
 - `ORO_DEMO_MAX_CELDAS`: cambia el tamaño máximo de los mapas nuevos;
 - `ORO_MAPAS`: cambia la carpeta de los mapas.
 
+**Guardar en el servidor:** se monta un volumen (en Railway, *Volumes*) y se pone `ORO_MAPAS` en una carpeta dentro de él, por ejemplo `/data/mis_mapas`. Así los mapas y las partidas sobreviven a los reinicios. El primer arranque copia la muestra al volumen. Antes de crear un mapa o una partida, el servidor revisa que haya espacio en el disco.
+
+**Administrador:** con la variable `ORO_ADMIN_CLAVE`, quien abra la página con `?clave=<la clave>` puede borrar mapas y partidas aun en la demostración. La clave queda guardada en ese navegador; para quitarla, se abre la página con `?clave=` vacío.
+
 Memoria: el mapa de muestra y su partida usan unos cientos de MB. Un mapa de 10 × 10 km con su partida, cerca de 1 GB.
 
 ## Uso desde Python
