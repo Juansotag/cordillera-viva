@@ -1,0 +1,24 @@
+# datos que genera la herramienta (cientos de MB a GB por mapa)
+/mis_mapas/
+/mis_mapas_respaldo_*/
+dataset_demo/
+export_demo/
+respaldo_red/
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+*.tmp
+
+# sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.env
+
+# no hace falta en el servidor
+capturas/
+simulador_orografia.ipynb
+.git/

@@ -1,6 +1,6 @@
 # datos que genera la herramienta (cientos de MB a GB por mapa)
-mis_mapas/
-mis_mapas_respaldo_*/
+/mis_mapas/
+/mis_mapas_respaldo_*/
 dataset_demo/
 export_demo/
 respaldo_red/

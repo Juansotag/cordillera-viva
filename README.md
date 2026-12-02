@@ -29,6 +29,31 @@ Abre `http://127.0.0.1:5050` en el navegador. Para otro puerto: `python app/serv
 - **Descargas:** imagen de la vista actual (PNG con leyenda, escala y norte), imágenes de todas las capas (PNG o JPG con archivo de georreferencia) y el paquete completo en ZIP.
 - **Cómo funciona:** la pestaña de ayuda explica el modelo, con sus ecuaciones.
 
+## Simulador de poblamiento
+
+En la pestaña **Poblamiento**, sobre cualquier mapa, se arma una partida: el territorio empieza vacío, por una puerta (estación o parada de mulas) llegan familias y desde ahí todo pasa solo. Las familias abren fincas, crían ganado y forman pueblos con su plano urbano. Una red de caminos crece con trochas que abren los vecinos y que el municipio mejora. Hay riesgos (crecientes, derrumbes, sequías, heladas, plagas...), fauna, delito y minería. Todo queda en series de tiempo con un tablero y un explorador, y se puede descargar en un ZIP. El diseño está en `docs/territorio_diseno.md`.
+
+## Demostración en línea (Railway u otro servidor)
+
+El repositorio trae lo necesario para mostrarlo en un servidor público:
+
+- `Procfile` y `railway.json` arrancan `python app/servidor.py --demo` (**modo demostración**; también se activa con `ORO_DEMO=1`). En ese modo:
+  - los mapas nuevos tienen hasta 1 millón de celdas;
+  - corre una simulación a la vez;
+  - corren como mucho 2 partidas a la vez;
+  - no se borra nada;
+  - la página muestra un aviso.
+- El servidor escucha en `0.0.0.0` y en el puerto de la variable `PORT` cuando esta existe.
+- `demo/mis_mapas/` trae un mapa de muestra con una partida avanzada. Si la carpeta de mapas está vacía al arrancar, se copian ahí. No hace falta persistencia: lo que creen los visitantes se borra en cada reinicio.
+- `.python-version` (3.12) y `requirements.txt`, con las versiones con que se desarrolló.
+
+En Railway basta con crear un proyecto desde este repositorio de GitHub y generar un dominio público. Variables opcionales:
+- `ORO_DEMO=0`: quita los límites;
+- `ORO_DEMO_MAX_CELDAS`: cambia el tamaño máximo de los mapas nuevos;
+- `ORO_MAPAS`: cambia la carpeta de los mapas.
+
+Memoria: el mapa de muestra y su partida usan unos cientos de MB. Un mapa de 10 × 10 km con su partida, cerca de 1 GB.
+
 ## Uso desde Python
 
 ```python
@@ -54,4 +79,4 @@ Tiempos de referencia en un portátil de 4 núcleos: 256×256 ≈ 3–5 s, 512×
 
 ## Dependencias
 
-numpy, numba, scipy, matplotlib, rasterio, pyproj, pandas, ipywidgets (notebook), flask y pillow (herramienta web); psutil es opcional.
+`pip install -r requirements.txt` (numpy, numba, scipy, matplotlib, rasterio, pyproj, flask, pillow y psutil). Para el notebook, además: pandas, ipywidgets y jupyter.

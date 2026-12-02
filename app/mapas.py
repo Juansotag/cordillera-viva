@@ -38,8 +38,14 @@ RAIZ = os.path.dirname(AQUI)
 sys.path.insert(0, RAIZ)
 import orografia as og  # noqa: E402
 
-CARPETA = os.path.join(RAIZ, "mis_mapas")
-MAX_PARALELO = 2                       # simulaciones a la vez (el resto espera en cola)
+CARPETA = os.environ.get("ORO_MAPAS") or os.path.join(RAIZ, "mis_mapas")
+# modo demostración (para mostrarlo en un servidor público, p. ej. Railway): mapas chicos, una simulación a la vez y
+# nada se borra. Se activa con la variable de entorno ORO_DEMO=1.
+DEMO = os.environ.get("ORO_DEMO", "").strip().lower() in ("1", "true", "si", "sí", "yes")
+DEMO_MAX_CELDAS = int(os.environ.get("ORO_DEMO_MAX_CELDAS", 1_000_000))
+DEMO_MAX_COLA = 3
+MAX_PARALELO = 1 if DEMO else 2        # simulaciones a la vez (el resto espera en cola)
+DEMO_DATOS = os.path.join(RAIZ, "demo", "mis_mapas")
 ACTIVOS = ("iniciando", "simulando", "analizando", "guardando")
 FINALES = ("listo", "error", "cancelado", "interrumpido")
 _CANDADO_PLAN = threading.Lock()       # planificar() se llama desde varios hilos del servidor
@@ -282,6 +288,14 @@ def nombre_automatico(d, e):
 def crear(d: dict) -> str:
     """Crea la carpeta del mapa y lo deja en cola. Devuelve su id."""
     est = estimar(d)
+    if DEMO:
+        if est["nx"] * est["ny"] > DEMO_MAX_CELDAS:
+            raise ValueError(f"En la demostración los mapas nuevos pueden tener hasta {DEMO_MAX_CELDAS:,} celdas".replace(",", ".")
+                             + " (por ejemplo, 10 × 10 km con celdas de 10 m). Este tendría "
+                             + f"{est['nx'] * est['ny']:,}".replace(",", ".") + ".")
+        en_cola = sum(1 for m in listar() if m.get("estado") in ACTIVOS + ("en cola",))
+        if en_cola >= DEMO_MAX_COLA:
+            raise ValueError("En la demostración hay muchas simulaciones en cola. Espera a que terminen y vuelve a intentar.")
     os.makedirs(CARPETA, exist_ok=True)
     mid = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
     c = carpeta(mid)
@@ -380,7 +394,35 @@ def cancelar(mid):
         escribir_estado(carpeta(mid), estado="cancelado", etapa="Cancelado")
 
 
+def sembrar_demo():
+    """Si la carpeta de mapas está vacía y hay mapas de muestra en demo/mis_mapas, los copia (las partidas van
+    comprimidas: partida.pkl.gz -> partida.pkl). Devuelve cuántos mapas copió."""
+    import gzip
+    if not os.path.isdir(DEMO_DATOS):
+        return 0
+    os.makedirs(CARPETA, exist_ok=True)
+    if any(os.path.isdir(os.path.join(CARPETA, x)) for x in os.listdir(CARPETA)):
+        return 0
+    n = 0
+    for mid in sorted(os.listdir(DEMO_DATOS)):
+        src = os.path.join(DEMO_DATOS, mid)
+        if not os.path.isdir(src):
+            continue
+        dst = os.path.join(CARPETA, mid)
+        shutil.copytree(src, dst)
+        for raiz, _, archivos in os.walk(dst):
+            for a in archivos:
+                if a == "partida.pkl.gz":
+                    with gzip.open(os.path.join(raiz, a), "rb") as fi, open(os.path.join(raiz, "partida.pkl"), "wb") as fo:
+                        shutil.copyfileobj(fi, fo, 1 << 20)
+                    os.remove(os.path.join(raiz, a))
+        n += 1
+    return n
+
+
 def borrar(mid):
+    if DEMO:
+        raise PermissionError("En la demostración no se borran mapas.")
     cancelar(mid)
     c = carpeta(mid)
     for _ in range(10):

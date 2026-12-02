@@ -199,6 +199,8 @@ def api_cancelar(mid):
 
 @app.delete("/api/mapas/<mid>")
 def api_borrar(mid):
+    if mapas.DEMO:
+        return jsonify(error="En la demostración no se borran mapas."), 403
     with CANDADO:
         ABIERTOS.pop(mid, None)
     mapas.borrar(mid)
@@ -2377,11 +2379,25 @@ def api_ter_partidas(mid):
     return jsonify(partidas=out)
 
 
+DEMO_MAX_CORRIENDO = 2
+DEMO_MAX_PARTIDAS = 8
+
+
+@app.get("/api/demo")
+def api_demo():
+    """¿Es una demostración? (la página muestra un aviso con sus límites)."""
+    return jsonify(demo=mapas.DEMO, max_celdas=mapas.DEMO_MAX_CELDAS if mapas.DEMO else None)
+
+
 @app.post("/api/territorio/<mid>/partidas")
 def api_ter_nueva(mid):
     tr, err = _abierto(mid)
     if err:
         return err
+    if mapas.DEMO:
+        carp = os.path.join(mapas.carpeta(mid), "partidas")
+        if os.path.isdir(carp) and len(os.listdir(carp)) >= DEMO_MAX_PARTIDAS:
+            return jsonify(error=f"En la demostración cada mapa admite hasta {DEMO_MAX_PARTIDAS} partidas."), 403
     d = request.get_json(force=True) or {}
     pid = time.strftime("%Y%m%d-%H%M%S") + f"-{np.random.randint(1000, 9999)}"
     form = {"nombre": str(d.get("nombre") or "Partida")[:80], "semilla": int(d.get("semilla") or np.random.randint(1, 10**6)),
@@ -2404,6 +2420,8 @@ def api_ter_nueva(mid):
 
 @app.delete("/api/territorio/<mid>/<pid>")
 def api_ter_borrar(mid, pid):
+    if mapas.DEMO:
+        return jsonify(error="En la demostración no se borran partidas."), 403
     with _CANDADO_P:
         c = PARTIDAS.pop((mid, pid), None)
     if c:
@@ -2421,6 +2439,12 @@ def api_ter_control(mid, pid):
     acc = d.get("accion")
     error = None
     if acc == "play":
+        if mapas.DEMO and not c.corriendo:
+            with _CANDADO_P:
+                corriendo = sum(1 for x in PARTIDAS.values() if x.corriendo)
+            if corriendo >= DEMO_MAX_CORRIENDO:
+                return jsonify(ok=False, error=f"En la demostración pueden correr {DEMO_MAX_CORRIENDO} partidas a la vez. "
+                                               "Pausa otra y vuelve a intentar.", corriendo=False, velocidad=c.velocidad)
         c.play(d.get("velocidad"))
     elif acc == "pausa":
         c.pausa()
@@ -2710,16 +2734,28 @@ def api_ter_ficha(mid, pid):
 
 
 if __name__ == "__main__":
-    puerto = int(os.environ.get("PUERTO", 5050))
+    # en un servidor (Railway, Render...) el puerto llega en PORT y hay que escuchar en todas las interfaces
+    puerto = int(os.environ.get("PORT") or os.environ.get("PUERTO") or 5050)
+    host = os.environ.get("HOST") or ("0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
     for a in sys.argv[1:]:
         if a.startswith("--puerto="):
             puerto = int(a.split("=", 1)[1])
+        if a.startswith("--host="):
+            host = a.split("=", 1)[1]
+    if "--demo" in sys.argv:                          # lo mismo que ORO_DEMO=1
+        mapas.DEMO = True
+        mapas.MAX_PARALELO = 1
+    n = mapas.sembrar_demo()
+    if n:
+        print(f"Mapas de muestra copiados: {n}")
+    if mapas.DEMO:
+        print(f"Modo demostración: mapas de hasta {mapas.DEMO_MAX_CELDAS:,} celdas, una simulación a la vez, sin borrar.")
     print("Compilando el motor (solo la primera vez tarda)...")
     og.simular(og.terreno_inicial(32, semilla=1), og.Parametros(tiempo_total=2e4), verbose=False)
     og.hidrologia(og.terreno_inicial(32, semilla=1), 100.0, 1.0)
     threading.Thread(target=_vigilante, daemon=True).start()
     url = f"http://127.0.0.1:{puerto}"
-    print(f"Listo: {url}  (Ctrl+C para detener; las simulaciones en curso siguen en segundo plano)")
-    if "--sin-navegador" not in sys.argv:
+    print(f"Listo: {url}  (escucha en {host}; Ctrl+C para detener; las simulaciones en curso siguen en segundo plano)")
+    if "--sin-navegador" not in sys.argv and not os.environ.get("PORT"):
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
-    app.run(host="127.0.0.1", port=puerto, threaded=True, debug=False)
+    app.run(host=host, port=puerto, threaded=True, debug=False)

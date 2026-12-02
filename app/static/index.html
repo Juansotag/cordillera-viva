@@ -352,6 +352,8 @@ dialog .acciones { justify-content: flex-end; }
 .via-extra { display: grid; gap: 6px; margin: 8px 0; font-size: 13px; }
 .resumen-rio { font-size: 12.5px; line-height: 1.5; background: #eef3f4; border-left: 3px solid #2f63a8; padding: 6px 9px; margin: 4px 0 8px; }
 .resumen-rio .aviso-rio { color: #a0401c; }
+.aviso-demo { background: var(--aviso); border-bottom: 1px solid var(--filete); padding: 6px 16px; font-size: 13px; color: var(--tinta); }
+.aviso-demo a { color: var(--agua); }
 </style>
 <link rel="stylesheet" href="/static/territorio.css">
 </head>
@@ -7412,5 +7414,23 @@ dependencias(); escala(); actualizarPasos(); sondearTrabajos();
 <script src="/static/vivo.js"></script>
 <script src="/static/series.js"></script>
 <script src="/static/tablero.js"></script>
+<script>
+// modo demostración (servidor público): un aviso con sus límites
+fetch("/api/demo").then(r => r.json()).then(d => {
+  if (!d.demo) return;
+  const b = document.createElement("div");
+  b.className = "aviso-demo";
+  b.innerHTML = `<b>Demostración en línea.</b> Puedes abrir los mapas de muestra, crear partidas y mapas nuevos de hasta ${Number(d.max_celdas).toLocaleString("es")} celdas
+    (una simulación a la vez). Todo lo que crees se borra cuando el servidor se reinicia. <a href="https://github.com/Juansotag/cordillera-viva" target="_blank" rel="noopener">Código en GitHub</a>`;
+  document.body.prepend(b);
+  // quien entra ve de una el mapa de muestra (si no hay otro abierto)
+  setTimeout(async () => {
+    if (typeof sim !== "undefined" && sim) return;
+    const j = await (await fetch("/api/mapas")).json();
+    const m = (j.mapas || []).find(x => x.estado === "listo");
+    if (m && typeof abrirMapa === "function") abrirMapa(m.id);
+  }, 600);
+}).catch(() => {});
+</script>
 </body>
 </html>
