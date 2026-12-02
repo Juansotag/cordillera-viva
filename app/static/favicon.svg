@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- curvas de nivel de una montaña sobre la tinta del simulador, con un río que baja por el valle -->
+  <rect width="64" height="64" rx="12" fill="#1e2b2f"/>
+  <path d="M7 50 C14 46 18 30 28 24 C36 19 40 27 47 30 C53 33 56 42 58 50 Z" fill="#5a8f4e"/>
+  <path d="M15 50 C20 44 23 34 30 30 C36 27 39 32 44 35 C49 38 51 44 52 50 Z" fill="#a3b86c"/>
+  <path d="M24 50 C27 44 29 39 33 37 C37 35 39 39 41 42 C43 45 44 48 44 50 Z" fill="#e3d79a"/>
+  <path d="M7 50 C14 46 18 30 28 24 C36 19 40 27 47 30 C53 33 56 42 58 50" fill="none" stroke="#fafbf9" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M6 57 C18 52 26 60 36 55 C44 51 50 56 58 53" fill="none" stroke="#4f9ad0" stroke-width="4" stroke-linecap="round"/>
+</svg>

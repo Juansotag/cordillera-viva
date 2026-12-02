@@ -1,0 +1,1001 @@
+{
+ "nombre": "Colonización rural (piel de época)",
+ "nota": "Todos los valores son iniciales y se calibran. Dinero en pesos de la partida ($); 1 jornal de un adulto vale del orden de $1. Rendimientos de agricultura tradicional sin insumos.",
+ "bienes": {
+  "maiz": {
+   "nombre": "Maíz",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 1.75,
+   "precio": 0.22,
+   "perdida_sem": 0.003,
+   "kg_unidad": 1.0
+  },
+  "frijol": {
+   "nombre": "Fríjol",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 1.6,
+   "precio": 0.55,
+   "perdida_sem": 0.003,
+   "kg_unidad": 1.0
+  },
+  "yuca": {
+   "nombre": "Yuca",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 0.65,
+   "precio": 0.08,
+   "perdida_sem": 0.12,
+   "kg_unidad": 1.0
+  },
+  "platano": {
+   "nombre": "Plátano",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 0.6,
+   "precio": 0.09,
+   "perdida_sem": 0.1,
+   "kg_unidad": 1.0
+  },
+  "papa": {
+   "nombre": "Papa",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 0.4,
+   "precio": 0.07,
+   "perdida_sem": 0.02,
+   "kg_unidad": 1.0
+  },
+  "arracacha": {
+   "nombre": "Arracacha",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 0.5,
+   "precio": 0.1,
+   "perdida_sem": 0.05,
+   "kg_unidad": 1.0
+  },
+  "hortalizas": {
+   "nombre": "Hortalizas",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 0.15,
+   "precio": 0.12,
+   "perdida_sem": 0.25,
+   "kg_unidad": 1.0
+  },
+  "panela": {
+   "nombre": "Panela",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 1.7,
+   "precio": 0.3,
+   "perdida_sem": 0.002,
+   "kg_unidad": 1.0
+  },
+  "carne": {
+   "nombre": "Carne",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 1.1,
+   "precio": 0.9,
+   "perdida_sem": 0.3,
+   "kg_unidad": 1.0
+  },
+  "leche": {
+   "nombre": "Leche",
+   "unidad": "l",
+   "grupo": "comida",
+   "raciones_kg": 0.32,
+   "precio": 0.1,
+   "perdida_sem": 0.6,
+   "kg_unidad": 1.03
+  },
+  "huevos": {
+   "nombre": "Huevos",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 0.7,
+   "precio": 0.6,
+   "perdida_sem": 0.05,
+   "kg_unidad": 1.0
+  },
+  "cafe": {
+   "nombre": "Café",
+   "unidad": "kg",
+   "grupo": "exportacion",
+   "precio": 0.75,
+   "perdida_sem": 0.001,
+   "kg_unidad": 1.0
+  },
+  "cacao": {
+   "nombre": "Cacao",
+   "unidad": "kg",
+   "grupo": "exportacion",
+   "precio": 1.1,
+   "perdida_sem": 0.002,
+   "kg_unidad": 1.0
+  },
+  "tabaco": {
+   "nombre": "Tabaco",
+   "unidad": "kg",
+   "grupo": "exportacion",
+   "precio": 0.55,
+   "perdida_sem": 0.002,
+   "kg_unidad": 1.0
+  },
+  "fique": {
+   "nombre": "Fique",
+   "unidad": "kg",
+   "grupo": "exportacion",
+   "precio": 0.4,
+   "perdida_sem": 0.0,
+   "kg_unidad": 1.0
+  },
+  "ganado": {
+   "nombre": "Ganado en pie",
+   "unidad": "res",
+   "grupo": "exportacion",
+   "precio": 40.0,
+   "perdida_sem": 0.0,
+   "kg_unidad": 60.0
+  },
+  "madera": {
+   "nombre": "Madera",
+   "unidad": "m³",
+   "grupo": "bosque",
+   "precio": 6.0,
+   "perdida_sem": 0.0,
+   "kg_unidad": 700
+  },
+  "lena": {
+   "nombre": "Leña",
+   "unidad": "m³",
+   "grupo": "bosque",
+   "precio": 1.2,
+   "perdida_sem": 0.0,
+   "kg_unidad": 450
+  },
+  "carbon_veg": {
+   "nombre": "Carbón vegetal",
+   "unidad": "kg",
+   "grupo": "bosque",
+   "precio": 0.05,
+   "perdida_sem": 0.0,
+   "kg_unidad": 1.0
+  },
+  "telas": {
+   "nombre": "Telas",
+   "unidad": "m",
+   "grupo": "importado",
+   "precio": 0.35,
+   "perdida_sem": 0.0,
+   "kg_unidad": 0.3
+  },
+  "herramientas": {
+   "nombre": "Herramientas",
+   "unidad": "juego",
+   "grupo": "importado",
+   "precio": 9.0,
+   "perdida_sem": 0.0,
+   "kg_unidad": 10
+  },
+  "sal": {
+   "nombre": "Sal",
+   "unidad": "kg",
+   "grupo": "importado",
+   "precio": 0.12,
+   "perdida_sem": 0.0,
+   "kg_unidad": 1.0
+  },
+  "semilla": {
+   "nombre": "Semilla mejorada",
+   "unidad": "ha",
+   "grupo": "importado",
+   "precio": 6.0,
+   "perdida_sem": 0.0,
+   "kg_unidad": 25
+  },
+  "fertilizante": {
+   "nombre": "Fertilizante",
+   "unidad": "ha",
+   "grupo": "importado",
+   "precio": 9.0,
+   "perdida_sem": 0.0,
+   "kg_unidad": 150
+  },
+  "medicinas": {
+   "nombre": "Medicinas",
+   "unidad": "dosis",
+   "grupo": "importado",
+   "precio": 0.8,
+   "perdida_sem": 0.0,
+   "kg_unidad": 0.1
+  },
+  "mulas": {
+   "nombre": "Mulas",
+   "unidad": "cabeza",
+   "grupo": "importado",
+   "precio": 30.0,
+   "perdida_sem": 0.0,
+   "kg_unidad": 0
+  },
+  "oro": {
+   "nombre": "Oro",
+   "unidad": "g",
+   "grupo": "mineria",
+   "precio": 1.0,
+   "perdida_sem": 0.0,
+   "kg_unidad": 0.001
+  },
+  "carbon_min": {
+   "nombre": "Carbón mineral",
+   "unidad": "kg",
+   "grupo": "mineria",
+   "precio": 0.012,
+   "perdida_sem": 0.0,
+   "kg_unidad": 1.0
+  },
+  "cal": {
+   "nombre": "Cal",
+   "unidad": "kg",
+   "grupo": "mineria",
+   "precio": 0.03,
+   "perdida_sem": 0.0,
+   "kg_unidad": 1.0
+  },
+  "arena": {
+   "nombre": "Arena y piedra",
+   "unidad": "m³",
+   "grupo": "mineria",
+   "precio": 1.5,
+   "perdida_sem": 0.0,
+   "kg_unidad": 1600.0
+  },
+  "carne_monte": {
+   "nombre": "Carne de monte",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 1.1,
+   "precio": 0.5,
+   "perdida_sem": 0.3,
+   "kg_unidad": 1.0
+  },
+  "pescado": {
+   "nombre": "Pescado",
+   "unidad": "kg",
+   "grupo": "comida",
+   "raciones_kg": 0.9,
+   "precio": 0.4,
+   "perdida_sem": 0.35,
+   "kg_unidad": 1.0
+  }
+ },
+ "cultivos": {
+  "maiz": {
+   "nombre": "Maíz",
+   "producto": "maiz",
+   "T": [
+    12,
+    18,
+    30,
+    34
+   ],
+   "P": [
+    400,
+    700,
+    2500,
+    9000
+   ],
+   "pend_max": 0.9,
+   "ciclo_sem": 20,
+   "perenne": false,
+   "rend_kg_ha": 1200,
+   "jornales_ha": 55,
+   "agota": 0.1
+  },
+  "frijol": {
+   "nombre": "Fríjol",
+   "producto": "frijol",
+   "T": [
+    12,
+    16,
+    24,
+    30
+   ],
+   "P": [
+    400,
+    600,
+    2000,
+    7000
+   ],
+   "pend_max": 0.9,
+   "ciclo_sem": 14,
+   "perenne": false,
+   "rend_kg_ha": 550,
+   "jornales_ha": 60,
+   "agota": 0.04
+  },
+  "yuca": {
+   "nombre": "Yuca",
+   "producto": "yuca",
+   "T": [
+    18,
+    22,
+    32,
+    36
+   ],
+   "P": [
+    500,
+    800,
+    4000,
+    12000
+   ],
+   "pend_max": 0.8,
+   "ciclo_sem": 40,
+   "perenne": false,
+   "rend_kg_ha": 8000,
+   "jornales_ha": 70,
+   "agota": 0.12
+  },
+  "platano": {
+   "nombre": "Plátano",
+   "producto": "platano",
+   "T": [
+    17,
+    22,
+    30,
+    35
+   ],
+   "P": [
+    1000,
+    1600,
+    6000,
+    14000
+   ],
+   "pend_max": 0.9,
+   "ciclo_sem": 52,
+   "perenne": true,
+   "anios_produccion": 1,
+   "cosecha_cada_sem": 4,
+   "vida_anios": 8,
+   "rend_kg_ha": 6000,
+   "jornales_ha": 60,
+   "agota": 0.05
+  },
+  "papa": {
+   "nombre": "Papa",
+   "producto": "papa",
+   "T": [
+    6,
+    10,
+    17,
+    21
+   ],
+   "P": [
+    500,
+    800,
+    1800,
+    5000
+   ],
+   "pend_max": 0.8,
+   "ciclo_sem": 22,
+   "perenne": false,
+   "rend_kg_ha": 8000,
+   "jornales_ha": 120,
+   "agota": 0.14
+  },
+  "arracacha": {
+   "nombre": "Arracacha",
+   "producto": "arracacha",
+   "T": [
+    11,
+    14,
+    20,
+    24
+   ],
+   "P": [
+    700,
+    1000,
+    3000,
+    7000
+   ],
+   "pend_max": 0.9,
+   "ciclo_sem": 40,
+   "perenne": false,
+   "rend_kg_ha": 6000,
+   "jornales_ha": 80,
+   "agota": 0.08
+  },
+  "hortalizas": {
+   "nombre": "Hortalizas",
+   "producto": "hortalizas",
+   "T": [
+    10,
+    14,
+    24,
+    30
+   ],
+   "P": [
+    500,
+    800,
+    2000,
+    6000
+   ],
+   "pend_max": 0.4,
+   "ciclo_sem": 12,
+   "perenne": false,
+   "rend_kg_ha": 8000,
+   "jornales_ha": 200,
+   "agota": 0.1
+  },
+  "cafe": {
+   "nombre": "Café",
+   "producto": "cafe",
+   "T": [
+    15,
+    18,
+    22,
+    25
+   ],
+   "P": [
+    1000,
+    1600,
+    3000,
+    7000
+   ],
+   "pend_max": 1.2,
+   "ciclo_sem": 52,
+   "perenne": true,
+   "anios_produccion": 3,
+   "cosecha_cada_sem": 26,
+   "vida_anios": 20,
+   "rend_kg_ha": 600,
+   "jornales_ha": 150,
+   "agota": 0.03
+  },
+  "cacao": {
+   "nombre": "Cacao",
+   "producto": "cacao",
+   "T": [
+    20,
+    23,
+    30,
+    33
+   ],
+   "P": [
+    1200,
+    1800,
+    5000,
+    12000
+   ],
+   "pend_max": 0.7,
+   "ciclo_sem": 52,
+   "perenne": true,
+   "anios_produccion": 4,
+   "cosecha_cada_sem": 26,
+   "vida_anios": 25,
+   "rend_kg_ha": 400,
+   "jornales_ha": 60,
+   "agota": 0.02
+  },
+  "cana": {
+   "nombre": "Caña",
+   "producto": "panela",
+   "T": [
+    18,
+    22,
+    32,
+    36
+   ],
+   "P": [
+    900,
+    1400,
+    3500,
+    9000
+   ],
+   "pend_max": 0.7,
+   "ciclo_sem": 60,
+   "perenne": true,
+   "anios_produccion": 1.2,
+   "cosecha_cada_sem": 52,
+   "vida_anios": 8,
+   "rend_kg_ha": 4000,
+   "jornales_ha": 220,
+   "agota": 0.06
+  },
+  "tabaco": {
+   "nombre": "Tabaco",
+   "producto": "tabaco",
+   "T": [
+    18,
+    21,
+    30,
+    34
+   ],
+   "P": [
+    400,
+    700,
+    1800,
+    5000
+   ],
+   "pend_max": 0.5,
+   "ciclo_sem": 20,
+   "perenne": false,
+   "rend_kg_ha": 1300,
+   "jornales_ha": 240,
+   "agota": 0.15
+  },
+  "fique": {
+   "nombre": "Fique",
+   "producto": "fique",
+   "T": [
+    13,
+    16,
+    26,
+    30
+   ],
+   "P": [
+    400,
+    700,
+    2000,
+    6000
+   ],
+   "pend_max": 1.2,
+   "ciclo_sem": 52,
+   "perenne": true,
+   "anios_produccion": 3,
+   "cosecha_cada_sem": 52,
+   "vida_anios": 15,
+   "rend_kg_ha": 1000,
+   "jornales_ha": 110,
+   "agota": 0.02
+  }
+ },
+ "potrero": {
+  "nombre": "Potrero",
+  "T": [
+   8,
+   14,
+   32,
+   36
+  ],
+  "P": [
+   400,
+   700,
+   4000,
+   12000
+  ],
+  "pend_max": 0.7,
+  "reses_ha": 1.0,
+  "crecimiento_hato_anio": 0.22,
+  "leche_l_vaca_dia": 2.5,
+  "fraccion_lecheras": 0.3,
+  "carne_kg_res": 180,
+  "jornales_ha": 8,
+  "agota": 0.01
+ },
+ "trabajo": {
+  "jornales_adulto_sem": 5.5,
+  "jornales_joven_sem": 2.5,
+  "fraccion_casa": 0.25,
+  "tumba_jornal_celda": 0.06,
+  "tumba_jornal_arbol": 0.05,
+  "sin_herramientas": 0.7,
+  "vida_herramientas_sem": 156
+ },
+ "consumo": {
+  "raciones_persona_sem": 7.0,
+  "telas_persona_anio": 6,
+  "sal_persona_anio": 5,
+  "reserva_sem": 12,
+  "comida_compra_sem": 4
+ },
+ "demografia": {
+  "fecundidad_anual": 0.22,
+  "edad_madre": [
+   16,
+   44
+  ],
+  "edad_pareja": 18,
+  "prob_pareja_mes": 0.03,
+  "mort_infantil": 0.08,
+  "mort_base": 0.006,
+  "gompertz_b": 0.085,
+  "gompertz_edad": 60,
+  "hambre_salud_sem": 0.05,
+  "recupera_salud_sem": 0.02,
+  "fiebre_T": 24,
+  "fiebre_P": 2200,
+  "fiebre_factor": 1.6
+ },
+ "mercado": {
+  "margen_importacion": 0.35,
+  "ajuste_precio": 0.15,
+  "tarifa_kg_km": 0.003,
+  "tarifa_trocha": 0.0012,
+  "monte_factor": 1.6,
+  "pendiente_factor": 6.0
+ },
+ "llegadas": {
+  "hogares_mes_min": 0.6,
+  "hogares_mes_extra": 2.5,
+  "dinero_mediana": 55,
+  "dinero_sigma": 0.95,
+  "hijos_max": 4
+ },
+ "asentamientos": {
+  "niveles": [
+   [
+    "caserío",
+    50
+   ],
+   [
+    "vereda",
+    150
+   ],
+   [
+    "corregimiento",
+    300
+   ],
+   [
+    "pueblo",
+    800
+   ],
+   [
+    "cabecera municipal",
+    1500
+   ]
+  ],
+  "mercado_desde": "vereda",
+  "celda_m": 250,
+  "pob_celda_min": 15
+ },
+ "arboles": {
+  "cupos": 8,
+  "especies_por_bioma": {
+   "selva húmeda": [
+    [
+     "ceiba",
+     2
+    ],
+    [
+     "caracolí",
+     3
+    ],
+    [
+     "abarco",
+     1
+    ],
+    [
+     "cedro",
+     2
+    ],
+    [
+     "guayacán",
+     1
+    ],
+    [
+     "palma",
+     3
+    ],
+    [
+     "yarumo",
+     2
+    ]
+   ],
+   "selva inundable": [
+    [
+     "ceiba",
+     2
+    ],
+    [
+     "caracolí",
+     2
+    ],
+    [
+     "palma",
+     4
+    ],
+    [
+     "guadua",
+     1
+    ]
+   ],
+   "bosque seco": [
+    [
+     "guayacán",
+     3
+    ],
+    [
+     "ceiba",
+     1
+    ],
+    [
+     "totumo",
+     2
+    ],
+    [
+     "matarratón",
+     2
+    ],
+    [
+     "caracolí",
+     1
+    ]
+   ],
+   "bosque de galería": [
+    [
+     "caracolí",
+     3
+    ],
+    [
+     "guadua",
+     3
+    ],
+    [
+     "ceiba",
+     1
+    ],
+    [
+     "palma",
+     1
+    ]
+   ],
+   "bosque subandino": [
+    [
+     "cedro",
+     3
+    ],
+    [
+     "nogal",
+     2
+    ],
+    [
+     "guadua",
+     2
+    ],
+    [
+     "yarumo",
+     2
+    ],
+    [
+     "roble",
+     1
+    ],
+    [
+     "guayacán",
+     1
+    ]
+   ],
+   "bosque andino": [
+    [
+     "roble",
+     4
+    ],
+    [
+     "encenillo",
+     3
+    ],
+    [
+     "aliso",
+     2
+    ],
+    [
+     "palma de cera",
+     1
+    ],
+    [
+     "nogal",
+     1
+    ]
+   ],
+   "matorral de montaña": [
+    [
+     "encenillo",
+     2
+    ],
+    [
+     "aliso",
+     1
+    ],
+    [
+     "roble",
+     1
+    ]
+   ],
+   "matorral xerófilo": [
+    [
+     "trupillo",
+     3
+    ],
+    [
+     "totumo",
+     1
+    ]
+   ],
+   "sabana": [
+    [
+     "chaparro",
+     2
+    ],
+    [
+     "palma",
+     1
+    ]
+   ],
+   "sabana inundable": [
+    [
+     "palma",
+     2
+    ]
+   ],
+   "humedal": [
+    [
+     "palma",
+     1
+    ]
+   ],
+   "manglar": [
+    [
+     "mangle",
+     5
+    ]
+   ],
+   "páramo": [
+    [
+     "encenillo",
+     1
+    ]
+   ]
+  },
+  "densidad_por_bioma": {
+   "selva húmeda": 0.85,
+   "selva inundable": 0.7,
+   "bosque seco": 0.6,
+   "bosque de galería": 0.8,
+   "bosque subandino": 0.8,
+   "bosque andino": 0.75,
+   "matorral de montaña": 0.3,
+   "matorral xerófilo": 0.2,
+   "sabana": 0.08,
+   "sabana inundable": 0.05,
+   "humedal": 0.05,
+   "manglar": 0.7,
+   "páramo": 0.03
+  },
+  "colectivo": {
+   "ceiba": "Ceibal",
+   "cedro": "Cedral",
+   "guadua": "Guadual",
+   "roble": "Robledal",
+   "palma": "Palmar",
+   "guayacán": "Guayacanal",
+   "yarumo": "Yarumal",
+   "caracolí": "Caracolí",
+   "nogal": "Nogal",
+   "aliso": "Alisal",
+   "encenillo": "Encenillo",
+   "abarco": "Abarcal",
+   "totumo": "Totumal",
+   "matarratón": "Matarratón",
+   "mangle": "Manglar",
+   "trupillo": "Trupillal",
+   "chaparro": "Chaparral",
+   "palma de cera": "Palmas"
+  },
+  "madera_m3_arbol_adulto": 1.2,
+  "edad_adulto": 30,
+  "regeneracion_anio": 0.06,
+  "mortalidad_anio": 0.01
+ },
+ "nombres": {
+  "hombres": [
+   "José",
+   "Juan",
+   "Luis",
+   "Pedro",
+   "Antonio",
+   "Manuel",
+   "Jesús",
+   "Carlos",
+   "Francisco",
+   "Miguel",
+   "Rafael",
+   "Pablo",
+   "Ramón",
+   "Joaquín",
+   "Ignacio",
+   "Alonso",
+   "Gabriel",
+   "Tomás",
+   "Emilio",
+   "Julio",
+   "Eusebio",
+   "Aníbal",
+   "Marco",
+   "Simón",
+   "Lorenzo",
+   "Martín",
+   "Hernán",
+   "Abel",
+   "Ismael",
+   "Rubén"
+  ],
+  "mujeres": [
+   "María",
+   "Rosa",
+   "Ana",
+   "Carmen",
+   "Dolores",
+   "Mercedes",
+   "Luisa",
+   "Teresa",
+   "Elena",
+   "Isabel",
+   "Josefa",
+   "Inés",
+   "Rosario",
+   "Lucía",
+   "Clara",
+   "Julia",
+   "Pastora",
+   "Matilde",
+   "Gertrudis",
+   "Aurora",
+   "Graciela",
+   "Amalia",
+   "Tulia",
+   "Otilia",
+   "Margarita",
+   "Esther",
+   "Ofelia",
+   "Celia",
+   "Débora",
+   "Sofía"
+  ],
+  "apellidos": [
+   "Restrepo",
+   "Gómez",
+   "Ospina",
+   "Arango",
+   "Jaramillo",
+   "Mejía",
+   "Gutiérrez",
+   "Londoño",
+   "Zapata",
+   "Cardona",
+   "Giraldo",
+   "Montoya",
+   "Vélez",
+   "Echeverri",
+   "Correa",
+   "Henao",
+   "Valencia",
+   "Rojas",
+   "Ríos",
+   "Duque",
+   "Muñoz",
+   "Salazar",
+   "Agudelo",
+   "Marín",
+   "Osorio",
+   "Quintero",
+   "Ramírez",
+   "Toro",
+   "Vargas",
+   "Castaño",
+   "Pineda",
+   "Betancur",
+   "Bedoya",
+   "Álvarez",
+   "Hoyos",
+   "Patiño",
+   "Herrera",
+   "Suárez",
+   "Mesa",
+   "Rendón"
+  ]
+ }
+}

@@ -1,0 +1,589 @@
+// ---------------------------------------------------------------- simulador de uso del territorio (pestaña Poblamiento)
+// Usa el mapa abierto en el simulador (variable global `sim`). Todo lo de aquí vive en TER.
+(() => {
+  const TER = { mid: null, pid: null, estado: null, noticias: [], nNot: 0, verMapa: -1, tUso: 0, base: null, uso: null,
+                vista: null, sondeo: null, marcando: false, puerta: null, tab: "noticias", filtro: "todas",
+                cat: null, sel: ["poblacion", "ha_bosque", "precio_ext_cafe", "lluvia_12m_mm"], tSeries: 0, ficha: null };
+  window.TER = TER;
+  const q = id => document.getElementById(id);
+  const nf = (v, d = 0) => (v == null || !isFinite(v)) ? "—" : Number(v).toLocaleString("es", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const escT = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fecha = s => `Año ${Math.floor(s / 52)}, semana ${s % 52 + 1}`;
+  const api = (ruta, op) => fetch(`/api/territorio/${TER.mid}${ruta}`, op).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
+  // caminos: [color, ancho, raya]
+  const CAMINOS = [null, ["#f3ead2", 1.4, [4, 3]], ["#f1d79c", 2.0, []], ["#f2a33a", 2.8, []], ["#e8402a", 3.6, []]];
+  const NOM_CAMINO = ["", "Trocha", "Camino de herradura", "Camino carreteable", "Carretera"];
+  const COLOR_EVENTO = { "inundación": "#2f6e9e", "deslizamiento": "#8b5a2b", "incendio": "#d2451e", "plaga": "#7a4fa0",
+                         "epidemia": "#3f8f5a", "helada": "#7fb3d8", "sequía": "#c9a227" };
+  const COLOR_MINA = { oro: "#e3b32c", carbon: "#1e1e1e", sal: "#f4f4f0", caliza: "#d9d6cc", arena: "#c7ad84" };
+
+  function armar() {
+    const m = q("vista-territorio");
+    m.innerHTML = `<div class="ter">
+      <aside class="panel izq">
+        <section class="ter-sec" id="ter-mapa-sec"><h2>Poblamiento</h2><p class="nota" id="ter-mapa-txt"></p></section>
+        <section class="ter-sec" id="ter-juego" hidden>
+          <div class="ter-reloj"><span class="anio" id="ter-anio">Año 0</span><span class="sem" id="ter-sem"></span></div>
+          <div class="ter-controles">
+            <button class="boton ter-play" id="ter-play">Avanzar</button>
+            <div class="segmentos" id="ter-vel" role="group" aria-label="Velocidad">
+              <button type="button" data-v="lenta" aria-pressed="false" title="Una semana por segundo">Lenta</button>
+              <button type="button" data-v="normal" aria-pressed="true" title="Cuatro semanas por segundo">Normal</button>
+              <button type="button" data-v="rapida" aria-pressed="false" title="Lo más rápido que dé el equipo">Rápida</button>
+            </div>
+            <button class="boton claro" id="ter-3d" title="Recorrer en 3D el territorio tal como está en esta semana">Ver en 3D</button>
+          </div>
+          <p class="nota" id="ter-ritmo"></p>
+          <div class="ter-cifras" id="ter-cifras"></div>
+        </section>
+        <section class="ter-sec"><h2>Partidas de este mapa</h2><div id="ter-partidas"><p class="nota">Cargando…</p></div></section>
+        <section class="ter-sec" id="ter-nueva">
+          <h2>Partida nueva</h2>
+          <p class="nota">El territorio empieza vacío. Por la puerta llegan las primeras familias; desde ahí todo pasa solo. Tú solo avanzas o paras el tiempo.</p>
+          <label class="fila">Nombre <input id="ter-f-nombre" maxlength="80" placeholder="Partida"></label>
+          <label class="fila">Familias que llegan primero <input id="ter-f-colonos" type="number" min="1" max="200" value="8"></label>
+          <label class="fila">Puerta <select id="ter-f-tipo"><option value="parada">Parada de mulas</option><option value="estacion">Estación de tren</option></select></label>
+          <p class="nota" id="ter-f-puerta-txt">La puerta va cerca del punto más bajo y accesible del borde, en tierra firme a unos 400 m adentro.</p>
+          <button class="boton claro peque" id="ter-f-puerta">Marcar la puerta en el mapa</button>
+          <label class="fila">Precios de afuera <select id="ter-f-precios"><option value="volatil">Con altibajos fuertes</option><option value="estable">Más estables</option></select></label>
+          <label class="fila">Cambio climático <select id="ter-f-clima"><option value="1">+3 °C en 100 años</option><option value="0.5">+1,5 °C en 100 años</option><option value="1.5">+4,5 °C en 100 años</option><option value="0">Sin cambio climático</option></select></label>
+          <label class="fila">Semilla <input id="ter-f-semilla" type="number" min="1" placeholder="al azar"></label>
+          <button class="boton ancho" id="ter-f-crear">Crear partida</button>
+          <p class="nota" id="ter-f-msg"></p>
+        </section>
+      </aside>
+      <section class="ter-hoja" id="ter-hoja">
+        <canvas id="ter-canvas"></canvas>
+        <div class="ter-vacio" id="ter-vacio" hidden></div>
+        <div class="ter-zoom"><button id="ter-mas" title="Acercar">+</button><button id="ter-menos" title="Alejar">−</button><button id="ter-todo" title="Ver todo el mapa">⤢</button></div>
+        <div class="ter-leyenda" id="ter-leyenda"></div>
+        <div class="ter-aviso" id="ter-aviso" hidden></div>
+      </section>
+      <aside class="panel der">
+        <div class="ter-tabs" role="tablist">
+          <button role="tab" data-t="noticias" aria-selected="true">Noticias</button>
+          <button role="tab" data-t="series" aria-selected="false">Series</button>
+          <button role="tab" data-t="riesgo" aria-selected="false">Riesgo</button>
+          <button role="tab" data-t="ficha" aria-selected="false">Ficha</button>
+        </div>
+        <div class="ter-cuerpo" id="ter-cuerpo"></div>
+      </aside></div>`;
+    q("ter-play").onclick = () => TER.pid && control(TER.estado && TER.estado.corriendo ? "pausa" : "play");
+    q("ter-vel").querySelectorAll("button").forEach(b => b.onclick = () => {
+      q("ter-vel").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      if (TER.pid) api(`/${TER.pid}/control`, post({ accion: "velocidad", velocidad: b.dataset.v }));
+    });
+    q("ter-f-crear").onclick = crear;
+    q("ter-3d").onclick = verEn3D;
+    q("ter-f-puerta").onclick = () => { TER.marcando = !TER.marcando; q("ter-canvas").classList.toggle("marcando", TER.marcando);
+      aviso(TER.marcando ? "Haz clic en el mapa donde va la puerta (mejor cerca de un borde; queda en tierra firme a unos 400 m adentro)." : ""); };
+    document.querySelectorAll(".ter-tabs button").forEach(b => b.onclick = () => pestana(b.dataset.t));
+    q("ter-mas").onclick = () => zoom(1.5); q("ter-menos").onclick = () => zoom(1 / 1.5); q("ter-todo").onclick = () => { TER.vista = null; dibujar(); };
+    eventosMapa();
+    new ResizeObserver(() => dibujar()).observe(q("ter-hoja"));
+  }
+  const post = d => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) });
+  function aviso(t) { const a = q("ter-aviso"); a.textContent = t; a.hidden = !t; }
+
+  // ------------------------------------------------------------ abrir la pestaña
+  window.abrirTerritorio = async function () {
+    if (!q("ter-canvas")) armar();
+    if (window.PARTIDA3D) window.salirPartida3D();
+    const mid = typeof sim !== "undefined" ? sim : null;
+    if (!mid) {
+      q("ter-mapa-txt").textContent = "Abre un mapa en Terreno o en Mis mapas para poblarlo.";
+      q("ter-vacio").hidden = false; q("ter-vacio").textContent = "No hay un mapa abierto.";
+      q("ter-partidas").innerHTML = ""; q("ter-nueva").hidden = true; return;
+    }
+    q("ter-nueva").hidden = false; q("ter-vacio").hidden = true;
+    const nombre = (typeof info !== "undefined" && info && info.nombre) || mid;
+    q("ter-mapa-txt").textContent = `Mapa: ${nombre}`;
+    if (TER.mid !== mid) {
+      TER.mid = mid; TER.pid = null; TER.estado = null; TER.base = null; TER.uso = null; TER.vista = null; TER.puerta = null;
+      q("ter-juego").hidden = true; pintarCuerpo();
+      const im = new Image(); im.onload = () => { TER.base = im; dibujar(); }; im.src = `/api/capa/${mid}/satelite.png`;
+    }
+    await listar();
+    pintarCuerpo(); dibujar();
+  };
+
+  async function listar() {
+    try {
+      const j = await api("/partidas");
+      const ps = j.partidas || [];
+      q("ter-partidas").innerHTML = ps.length ? ps.map(p => `<div class="ter-partida ${p.pid === TER.pid ? "activa" : ""}">
+          <b>${escT(p.nombre)}</b><span class="acc"><button class="boton claro peque" data-abrir="${p.pid}">${p.pid === TER.pid ? "Abierta" : "Abrir"}</button>
+          <button class="boton claro peque" data-borrar="${p.pid}" title="Borrar la partida">×</button></span>
+          <span class="meta">${fecha(p.semana || 0)} · ${nf(p.poblacion || 0)} habitantes${p.corriendo ? " · corriendo" : ""}</span></div>`).join("")
+        : `<p class="nota">Todavía no hay partidas en este mapa.</p>`;
+      q("ter-partidas").querySelectorAll("[data-abrir]").forEach(b => b.onclick = () => abrir(b.dataset.abrir));
+      q("ter-partidas").querySelectorAll("[data-borrar]").forEach(b => b.onclick = async () => {
+        const p = ps.find(x => x.pid === b.dataset.borrar);
+        if (!confirm(`¿Borrar la partida «${p ? p.nombre : ""}»? No se puede deshacer.`)) return;
+        await fetch(`/api/territorio/${TER.mid}/${b.dataset.borrar}`, { method: "DELETE" });
+        if (TER.pid === b.dataset.borrar) { TER.pid = null; q("ter-juego").hidden = true; TER.uso = null; dibujar(); }
+        listar();
+      });
+    } catch (e) { q("ter-partidas").innerHTML = `<p class="nota">${escT(e.message)}</p>`; }
+  }
+
+  async function crear() {
+    const d = { nombre: q("ter-f-nombre").value || "Partida", colonos_iniciales: +q("ter-f-colonos").value || 8,
+                tipo_puerta: q("ter-f-tipo").value, precios: q("ter-f-precios").value, cambio_climatico: +q("ter-f-clima").value };
+    if (q("ter-f-semilla").value) d.semilla = +q("ter-f-semilla").value;
+    if (TER.puerta) { d.puerta_x = TER.puerta[0]; d.puerta_y = TER.puerta[1]; }
+    q("ter-f-msg").textContent = "Preparando el territorio (árboles, suelos, rutas)…"; q("ter-f-crear").disabled = true;
+    try {
+      const j = await api("/partidas", post(d));
+      q("ter-f-msg").textContent = ""; TER.puerta = null; q("ter-f-puerta-txt").textContent = "La puerta va cerca del punto más bajo y accesible del borde, en tierra firme a unos 400 m adentro.";
+      await abrir(j.pid);
+    } catch (e) { q("ter-f-msg").textContent = e.message; }
+    q("ter-f-crear").disabled = false;
+  }
+
+  async function abrir(pid) {
+    TER.pid = pid; TER.noticias = []; TER.nNot = 0; TER.verMapa = -1; TER.uso = null; TER.cat = null; TER.ficha = null;
+    q("ter-juego").hidden = false;
+    await sondear(true);
+    listar(); pintarCuerpo();
+  }
+
+  // ------------------------------------------------------------ vista 3D de la partida (en la pestaña Terreno)
+  async function verEn3D() {
+    if (!TER.pid) return;
+    if (TER.estado && TER.estado.corriendo) await control("pausa");
+    aviso("Preparando el territorio en 3D…");
+    const d = await api(`/${TER.pid}/vista3d`);
+    if (!window.PARTIDA3D) window.RED_MAPA = RED;                 // la red del mapa queda guardada aparte
+    window.PARTIDA3D = { mid: TER.mid, pid: TER.pid, casas: d.casas, servicios: d.servicios, pueblos: d.pueblos, semana: d.semana, nombre: d.nombre, anio: d.anio,
+                         animales: d.animales, especies: d.especies, edificios: d.edificios || [], calles: d.calles || [],
+                         plazas: d.plazas || [], reses: d.reses || [], canales: d.canales || [], senderos: d.senderos || [] };
+    if (typeof FA !== "undefined" && FA.grupos) FA.grupos.clear();          // la fauna del 3D pasa a ser la de la partida
+    RED = { vias: d.vias, nodos: [], ver: (RED.ver || 0) + 1 };
+    G3.grafo = null; G3.rejVia = null; G3.zonas = null;
+    aviso("");
+    irA("simulador");
+    await abrir3D();
+    $("estado").textContent = `${d.nombre} · año ${d.anio} · vista 3D de la partida (vuelve a Poblamiento para seguirla)`;
+  }
+  window.salirPartida3D = function () {
+    if (!window.PARTIDA3D) return;
+    const mismo = window.PARTIDA3D.mid === sim;
+    window.PARTIDA3D = null;
+    if (typeof FA !== "undefined" && FA.grupos) FA.grupos.clear();
+    if (window.RED_MAPA && mismo) { RED = window.RED_MAPA; RED.ver = (RED.ver || 0) + 1; window.RED_MAPA = null; }
+    G3.grafo = null; G3.rejVia = null; G3.zonas = null;
+    if (G3.on) abrir3D();
+  };
+
+  async function control(accion) {
+    const vel = q("ter-vel").querySelector('[aria-pressed="true"]').dataset.v;
+    const r = await api(`/${TER.pid}/control`, post({ accion, velocidad: vel }));
+    if (r && r.ok === false && r.error) aviso(r.error);
+    else if (accion === "pausa") { aviso("Partida guardada."); setTimeout(() => aviso(""), 2500); }
+    sondear(true);
+  }
+
+  // ------------------------------------------------------------ sondeo del estado
+  async function sondear(forzar) {
+    clearTimeout(TER.sondeo);
+    if (!TER.pid || q("vista-territorio").hidden && !forzar) { TER.sondeo = setTimeout(sondear, 2000); return; }
+    try {
+      const e = await api(`/${TER.pid}/estado?noticias_desde=${TER.nNot}`);
+      TER.estado = e;
+      if (e.noticias.length) { TER.noticias.push(...e.noticias); TER.nNot = e.n_noticias; if (TER.tab === "noticias") pintarCuerpo(); }
+      pintarJuego(e);
+      const meta = document.querySelector(".ter-partida.activa .meta");
+      if (meta) meta.textContent = `${fecha(e.resumen.semana)} · ${nf(e.resumen.poblacion)} habitantes${e.corriendo ? " · corriendo" : ""}`;
+      if (e.ver_mapa !== TER.verMapa && Date.now() - TER.tUso > (e.corriendo ? 1500 : 0)) cargarUso(e.ver_mapa);
+      else dibujar();
+      if (TER.tab === "series" && Date.now() - TER.tSeries > 3000) pintarSeries();
+      if (TER.tab === "riesgo" && e.corriendo && Date.now() - (TER.tRiesgo || 0) > 4000) pintarRiesgo();
+    } catch (err) { aviso(err.message); }
+    TER.sondeo = setTimeout(sondear, TER.estado && TER.estado.corriendo ? 1000 : 4000);
+  }
+  function cargarUso(ver) {
+    TER.tUso = Date.now();
+    const im = new Image();
+    im.onload = () => { TER.uso = im; TER.verMapa = ver; dibujar(); };
+    im.src = `/api/territorio/${TER.mid}/${TER.pid}/uso.png?v=${ver}`;
+    api(`/${TER.pid}/leyenda`).then(pintarLeyenda).catch(() => {});
+  }
+  // la leyenda muestra solo lo que hay en el mapa (cada cultivo con su color y su área), de más a menos
+  function pintarLeyenda(L) {
+    const el = q("ter-leyenda"); if (!el || !L) return;
+    const usos = (L.usos || []).map(([t, c, ha]) => `<span title="${ha == null ? "" : nf(ha, ha < 10 ? 1 : 0) + " ha"}"><i style="background:${c}"></i>${escT(t)}${ha == null ? "" : ` <small>${nf(ha, ha < 10 ? 1 : 0)} ha</small>`}</span>`);
+    const cam = (L.caminos || []).map(n => { const c = CAMINOS[n]; return `<span><i style="height:${Math.max(2, c[1])}px;width:16px;border-radius:0;background:${c[0]}"></i>${NOM_CAMINO[n]}</span>`; });
+    if (cam.length) {
+      cam.push(`<span title="Lo abren los vecinos con jornales; se ve punteado hasta que lo terminan"><i style="height:0;width:16px;border-radius:0;border-top:2px dotted rgba(30,43,47,.75);background:none"></i>Trocha en obra</span>`);
+      cam.push(`<span title="De cada casa al camino más cercano (se ven de cerca)"><i style="height:0;width:16px;border-radius:0;border-top:2px dashed #7a5230;background:none"></i>Sendero</span>`);
+    }
+    el.innerHTML = usos.join("") + cam.join("") || `<span class="nota">Todavía no hay nada sembrado.</span>`;
+  }
+  function pintarJuego(e) {
+    const r = e.resumen;
+    q("ter-anio").textContent = `Año ${r.anio}`;
+    q("ter-sem").textContent = `semana ${r.semana_anio + 1} de 52`;
+    q("ter-play").textContent = e.corriendo ? "Pausar" : "Avanzar";
+    q("ter-vel").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === e.velocidad));
+    const guardada = e.guardada ? ` Guardada hace ${nf(Math.max(0, (Date.now() / 1000 - e.guardada) / 60))} min.` : "";
+    q("ter-ritmo").textContent = e.error ? `Se detuvo por un error: ${e.error}`
+      : e.error_guardado ? `No se pudo guardar (${e.error_guardado}); se reintenta cada 2 minutos.`
+      : (e.corriendo && e.ms_paso ? `Cada semana tarda ${nf(e.ms_paso)} ms en calcularse.` : "") + guardada;
+    const c = [["Habitantes", nf(r.poblacion)], ["Hogares", nf(r.hogares)], ["Asentamientos", nf(r.asentamientos)],
+               ["Monte", `${nf(r.ha_monte)} ha`], ["Cultivos", `${nf(r.ha_cultivo)} ha`], ["Potreros", `${nf(r.ha_potrero)} ha`],
+               ["Jornal", `$${nf(r.salario, 2)}`], ["Hogares con hambre", `${nf(r.hambre_pct)} %`],
+               ["Lluvia del último año", `${nf(r.lluvia_12m)} mm`], ["Calentamiento", `+${nf(r.calentamiento, 2)} °C`],
+               ["Desigualdad (Gini)", nf(r.gini, 2)], ["Árboles", nf(r.arboles)],
+               ["Pérdida anual esperada", `$${nf(r.pae)}`], ["Caminos", `${nf(r.km_caminos, 1)} km`],
+               ["Municipio", r.municipio ? escT(r.municipio) : "todavía no"], ["Tesoro municipal", r.municipio ? `$${nf(r.tesoro)}` : "—"]];
+    q("ter-cifras").innerHTML = c.map(([t, v]) => `<div><span class="v">${v}</span><span class="e">${t}</span></div>`).join("");
+  }
+
+  // ------------------------------------------------------------ mapa
+  function vistaInicial(W, H) {
+    const e = TER.estado, Lx = e ? e.Lx : (typeof info !== "undefined" && info ? info.L_km : 10), Ly = e ? e.Ly : (typeof info !== "undefined" && info ? (info.L_km_y || info.L_km) : 10);
+    const s = Math.min(W / Lx, H / Ly) * 0.96;
+    return { s, ox: (W - Lx * s) / 2, oy: (H - Ly * s) / 2, Lx, Ly };
+  }
+  function dibujar() {
+    const cv = q("ter-canvas"); if (!cv) return;
+    const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+    if (!W || !H) return;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = "#d9ded9"; g.fillRect(0, 0, W, H);
+    if (!TER.vista) TER.vista = vistaInicial(W, H);
+    const v = TER.vista, wx = v.Lx * v.s, wy = v.Ly * v.s;
+    if (TER.base) { g.imageSmoothingEnabled = v.s * v.Lx / TER.base.width < 2; g.drawImage(TER.base, v.ox, v.oy, wx, wy); }
+    if (TER.uso && TER.pid) { g.imageSmoothingEnabled = false; g.drawImage(TER.uso, v.ox, v.oy, wx, wy); }
+    g.strokeStyle = "rgba(30,43,47,.35)"; g.lineWidth = 1; g.strokeRect(v.ox, v.oy, wx, wy);
+    const P = (x, y) => [v.ox + x * v.s, v.oy + (v.Ly - y) * v.s];
+    const f2 = TER.estado && TER.pid ? TER.estado.f2 : null;
+    if (f2) {
+      g.lineCap = "round"; g.lineJoin = "round";
+      const hayTrazos = f2.trazados && f2.trazados.length;
+      // senderos de las casas (de cerca): los mismos que cobra la economía
+      if (f2.senderos && v.s > 450) {
+        const trazo = () => { g.beginPath(); for (const xy of f2.senderos) xy.forEach(([x, y], k) => { const [X, Y] = P(x, y); k ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); };
+        g.setLineDash([]); g.strokeStyle = "rgba(250, 246, 236, .8)"; g.lineWidth = 3.2; trazo();
+        g.setLineDash([4, 3]); g.strokeStyle = "#7a5230"; g.lineWidth = 1.6; trazo(); g.setLineDash([]);
+      }
+      if (hayTrazos) g.globalAlpha = 0.35;               // (partidas viejas) la rejilla queda tenue debajo de los caminos
+      for (const nivel of [1, 2, 3, 4]) {
+        const est = CAMINOS[nivel], segs = f2.caminos.filter(c => c[4] === nivel && !c[6]);
+        if (!segs.length) continue;
+        const trazo = () => { g.beginPath(); for (const c of segs) { const [x1, y1] = P(c[0], c[1]), [x2, y2] = P(c[2], c[3]); g.moveTo(x1, y1); g.lineTo(x2, y2); } g.stroke(); };
+        g.setLineDash([]); g.strokeStyle = "rgba(30,43,47,.6)"; g.lineWidth = est[1] + 1.6; trazo();   // borde oscuro: se lee sobre cualquier cultivo
+        g.setLineDash(est[2]); g.strokeStyle = est[0]; g.lineWidth = est[1]; trazo();
+      }
+      g.globalAlpha = 1;
+      if (hayTrazos) {
+        for (const nivel of [1, 2, 3, 4]) {
+          const est = CAMINOS[nivel];
+          for (const t of f2.trazados.filter(t => t.nivel === nivel)) {
+            const linea = () => { g.beginPath(); t.xy.forEach(([x, y], k) => { const [X, Y] = P(x, y); k ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); };
+            if (t.estado === "construyendo") {            // trocha en obra: punteada y tenue
+              g.setLineDash([2, 5]); g.strokeStyle = "rgba(30,43,47,.75)"; g.lineWidth = 2; linea(); continue;
+            }
+            if (t.tren) {
+              g.setLineDash([]); g.strokeStyle = "#1e2b2f"; g.lineWidth = 4; linea();
+              g.setLineDash([6, 6]); g.strokeStyle = "#fafbf9"; g.lineWidth = 2; linea(); continue;
+            }
+            g.setLineDash([]); g.strokeStyle = "rgba(30,43,47,.7)"; g.lineWidth = est[1] + 2; linea();
+            g.setLineDash(est[2]); g.strokeStyle = est[0]; g.lineWidth = est[1] + 0.4; linea();
+            if (t.cortado) { g.setLineDash([2, 3]); g.strokeStyle = "#e0261a"; g.lineWidth = 3; linea(); }
+          }
+        }
+        g.setLineDash([]);
+      }
+      for (const c of f2.caminos) {                 // tren y tramos cortados
+        const [x1, y1] = P(c[0], c[1]), [x2, y2] = P(c[2], c[3]);
+        if (c[6]) { g.setLineDash([]); g.strokeStyle = "#1e2b2f"; g.lineWidth = 4; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+                    g.setLineDash([6, 6]); g.strokeStyle = "#fafbf9"; g.lineWidth = 2; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+        if (c[5]) { g.setLineDash([2, 3]); g.strokeStyle = "#e0261a"; g.lineWidth = 3; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+      }
+      g.setLineDash([]);
+      for (const m of f2.minas) {
+        const [X, Y] = P(m.x, m.y);
+        g.beginPath(); g.moveTo(X, Y - 6); g.lineTo(X + 6, Y); g.lineTo(X, Y + 6); g.lineTo(X - 6, Y); g.closePath();
+        g.fillStyle = COLOR_MINA[m.tipo] || "#888"; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "#1e2b2f"; g.stroke();
+      }
+      const sem = TER.estado.resumen.semana;
+      for (const e of f2.eventos_recientes) {
+        const [X, Y] = P(e.x, e.y), edad = (sem - e.semana) / 26, a = Math.max(0, 1 - edad);
+        g.globalAlpha = 0.25 + 0.75 * a; g.beginPath(); g.arc(X, Y, 8 + 10 * a + Math.min(14, Math.sqrt(e.ha || 0) * 2), 0, 6.283);
+        g.lineWidth = 3; g.strokeStyle = COLOR_EVENTO[e.tipo] || "#c0281c"; g.stroke(); g.globalAlpha = 1;
+      }
+    }
+    // animales (de cerca): un punto por individuo, del color de su especie
+    const f3 = TER.estado && TER.pid ? TER.estado.f3 : null;
+    if (f3 && v.s > 260) {
+      const r = Math.min(4, 1.4 + v.s / 900);
+      for (const [x, y, sp] of f3.animales) {
+        const [X, Y] = P(x, y);
+        g.beginPath(); g.arc(X, Y, r, 0, 6.283); g.fillStyle = f3.colores[sp] || "#333"; g.fill();
+        g.lineWidth = 1; g.strokeStyle = "rgba(250,251,249,.9)"; g.stroke();
+      }
+    }
+    // pueblos y puerta
+    const pueblos = TER.estado && TER.pid ? TER.estado.pueblos : [];
+    g.textBaseline = "middle";
+    for (const p of pueblos) {
+      if (!p.vivo) continue;
+      const [X, Y] = P(p.x, p.y);
+      if (p.nivel < 0) {                           // puerta
+        g.fillStyle = "#1e2b2f"; g.fillRect(X - 6, Y - 6, 12, 12); g.fillStyle = "#fafbf9"; g.fillRect(X - 3, Y - 3, 6, 6);
+      } else {
+        const r = 3 + 1.6 * p.nivel, cab = f2 && f2.municipio && f2.municipio.cabecera === p.id;
+        g.beginPath(); g.arc(X, Y, r, 0, 6.283); g.fillStyle = cab ? "#1e2b2f" : "#fafbf9"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#1e2b2f"; g.stroke();
+        if (cab) { g.beginPath(); g.arc(X, Y, r + 3.5, 0, 6.283); g.lineWidth = 1.5; g.stroke(); }
+      }
+      const tam = p.nivel < 0 ? 12 : 11 + 1.5 * Math.max(0, p.nivel);
+      g.font = `${p.nivel >= 2 ? 650 : 550} ${tam}px Archivo, sans-serif`;
+      const t = p.nombre, ancho = g.measureText(t).width, tx = X + 9 + ancho > W - 8 ? X - 9 - ancho : X + 9;
+      g.lineWidth = 3.5; g.strokeStyle = "rgba(250,251,249,.92)"; g.strokeText(t, tx, Y - 1);
+      g.fillStyle = "#1e2b2f"; g.fillText(t, tx, Y - 1);
+    }
+    if (TER.puerta && !TER.pid) { const [X, Y] = P(...TER.puerta); g.fillStyle = "#1e2b2f"; g.fillRect(X - 6, Y - 6, 12, 12); }
+    if (TER.marca) { const [X, Y] = P(...TER.marca); g.beginPath(); g.arc(X, Y, 9, 0, 6.283); g.lineWidth = 2.5; g.strokeStyle = "#c0281c"; g.stroke(); }
+    q("ter-leyenda").hidden = !TER.pid;
+  }
+  function aKm(ev) {
+    const cv = q("ter-canvas"), r = cv.getBoundingClientRect(), v = TER.vista;
+    const X = ev.clientX - r.left, Y = ev.clientY - r.top;
+    return [(X - v.ox) / v.s, v.Ly - (Y - v.oy) / v.s, X, Y];
+  }
+  function zoom(f, cx, cy) {
+    const cv = q("ter-canvas"), v = TER.vista; if (!v) return;
+    cx = cx ?? cv.clientWidth / 2; cy = cy ?? cv.clientHeight / 2;
+    const s2 = Math.min(Math.max(v.s * f, 20), 20000);
+    v.ox = cx - (cx - v.ox) * s2 / v.s; v.oy = cy - (cy - v.oy) * s2 / v.s; v.s = s2;
+    dibujar();
+  }
+  function eventosMapa() {
+    const cv = q("ter-canvas");
+    let arr = null;
+    cv.addEventListener("wheel", ev => { ev.preventDefault(); const [, , X, Y] = aKm(ev); zoom(ev.deltaY < 0 ? 1.2 : 1 / 1.2, X, Y); }, { passive: false });
+    cv.addEventListener("pointerdown", ev => { arr = { x: ev.clientX, y: ev.clientY, ox: TER.vista.ox, oy: TER.vista.oy, mov: false }; cv.setPointerCapture(ev.pointerId); });
+    cv.addEventListener("pointermove", ev => {
+      if (!arr) return;
+      const dx = ev.clientX - arr.x, dy = ev.clientY - arr.y;
+      if (Math.hypot(dx, dy) > 4) { arr.mov = true; cv.classList.add("arrastrando"); }
+      if (arr.mov) { TER.vista.ox = arr.ox + dx; TER.vista.oy = arr.oy + dy; dibujar(); }
+    });
+    cv.addEventListener("pointerup", ev => {
+      cv.classList.remove("arrastrando");
+      const mov = arr && arr.mov; arr = null;
+      if (mov) return;
+      const [x, y, X, Y] = aKm(ev), v = TER.vista;
+      if (x < 0 || y < 0 || x > v.Lx || y > v.Ly) return;
+      if (TER.marcando) {
+        TER.puerta = [x, y]; TER.marcando = false; cv.classList.remove("marcando"); aviso("");
+        q("ter-f-puerta-txt").textContent = `Puerta en ${nf(x, 2)} km al este, ${nf(y, 2)} km al norte.`; dibujar(); return;
+      }
+      if (!TER.pid) return;
+      const pueblos = TER.estado ? TER.estado.pueblos : [];
+      for (const p of pueblos) {
+        if (!p.vivo || p.nivel < 0) continue;
+        const PX = v.ox + p.x * v.s, PY = v.oy + (v.Ly - p.y) * v.s;
+        if (Math.hypot(PX - X, PY - Y) < 10) { verFicha("pueblo", p.id); return; }
+      }
+      verFicha("celda", null, x, y);
+    });
+  }
+
+  // ------------------------------------------------------------ panel derecho
+  function pestana(t) {
+    TER.tab = t;
+    document.querySelectorAll(".ter-tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === t));
+    pintarCuerpo();
+  }
+  function pintarCuerpo() {
+    const c = q("ter-cuerpo"); if (!c) return;
+    if (!TER.pid) { c.innerHTML = `<div class="ter-ficha"><p class="nota">Abre o crea una partida para ver sus noticias, sus series de tiempo y las fichas de pueblos, familias y personas.</p></div>`; return; }
+    if (TER.tab === "noticias") pintarNoticias();
+    else if (TER.tab === "series") pintarSeries(true);
+    else if (TER.tab === "riesgo") pintarRiesgo();
+    else pintarFicha();
+  }
+  const FILTROS = [["todas", "Todas"], ["amenaza", "Desastres"], ["asentamiento", "Pueblos"], ["estado", "Municipio"], ["caminos", "Caminos"],
+                   ["delito", "Delito"], ["naturaleza", "Naturaleza"], ["poblacion", "Gente"], ["economia", "Economía"], ["mineria", "Minería"], ["precios", "Precios"],
+                   ["territorio", "Territorio"], ["llegada", "Llegadas"]];
+  function pintarNoticias() {
+    const c = q("ter-cuerpo");
+    const lista = TER.noticias.filter(n => TER.filtro === "todas" || n.tipo === TER.filtro).slice(-400).reverse();
+    c.innerHTML = `<div class="ter-filtro">${FILTROS.map(([k, t]) => `<button data-f="${k}" aria-pressed="${TER.filtro === k}">${t}</button>`).join("")}</div>
+      <ul class="ter-noticias">${lista.map(n => `<li class="n-${n.tipo}" ${n.x != null ? `data-x="${n.x}" data-y="${n.y}"` : ""}>
+        <span class="fecha">${fecha(n.semana)}</span><span class="tit">${escT(n.texto)}</span></li>`).join("") || `<li><span class="tit">Todavía no pasa nada. Dale a Avanzar.</span></li>`}</ul>`;
+    c.querySelectorAll(".ter-filtro button").forEach(b => b.onclick = () => { TER.filtro = b.dataset.f; pintarNoticias(); });
+    c.querySelectorAll("li[data-x]").forEach(li => li.onclick = () => centrar(+li.dataset.x, +li.dataset.y));
+  }
+  function centrar(x, y) {
+    const cv = q("ter-canvas"), v = TER.vista; if (!v) return;
+    v.s = Math.max(v.s, 900); v.ox = cv.clientWidth / 2 - x * v.s; v.oy = cv.clientHeight / 2 - (v.Ly - y) * v.s;
+    TER.marca = [x, y]; dibujar(); setTimeout(() => { TER.marca = null; dibujar(); }, 2500);
+  }
+
+  async function pintarSeries(rehacer) {
+    const c = q("ter-cuerpo");
+    TER.tSeries = Date.now();
+    try {
+      const j = await api(`/${TER.pid}/series?ids=${TER.sel.join(",")}`);
+      TER.cat = j.catalogo;
+      if (TER.tab !== "series") return;
+      if (rehacer || !q("ter-graficas")) {
+        const grupos = {};
+        for (const s of TER.cat) (grupos[s.grupo] = grupos[s.grupo] || []).push(s);
+        c.innerHTML = `<div class="ter-series-acc"><button class="boton peque" id="ter-tb">Abrir tablero</button><button class="boton claro peque" id="ter-sx">Ver todas y comparar</button>
+          <a class="boton claro peque" href="/api/territorio/${TER.mid}/${TER.pid}/compendio.zip" download>Descargar todo (ZIP)</a></div>
+          <div class="ter-graficas" id="ter-graficas"></div>
+          <div class="ter-catalogo"><p class="nota" style="padding:8px 18px 0">Marca hasta 6 series para graficarlas. Cada una se descarga en CSV con sus metadatos en JSON.</p>
+          ${Object.entries(grupos).map(([gname, ss]) => `<details ${ss.some(s => TER.sel.includes(s.id)) ? "open" : ""}><summary>${escT(gname)} (${ss.length})</summary>
+            ${ss.map(s => `<label><input type="checkbox" data-s="${s.id}" ${TER.sel.includes(s.id) ? "checked" : ""}><span>${escT(s.nombre)} <small>${escT(s.unidad)} · ${escT(s.definicion)}</small></span></label>`).join("")}</details>`).join("")}</div>`;
+        q("ter-sx").onclick = () => window.abrirExplorador && window.abrirExplorador(TER.sel);
+        q("ter-tb").onclick = () => window.abrirTablero && window.abrirTablero();
+        c.querySelectorAll("[data-s]").forEach(b => b.onchange = () => {
+          if (b.checked) { TER.sel.push(b.dataset.s); if (TER.sel.length > 6) TER.sel.shift(); }
+          else TER.sel = TER.sel.filter(x => x !== b.dataset.s);
+          pintarSeries(true);
+        });
+      }
+      const sem = j.semana || [];
+      q("ter-graficas").innerHTML = TER.sel.map(id => {
+        const m = TER.cat.find(s => s.id === id) || { nombre: id, unidad: "" };
+        const v = (j.valores || {})[id] || [];
+        const base = `/api/territorio/${TER.mid}/${TER.pid}/serie/${id}`;
+        return `<div class="ter-grafica"><div class="cab"><b>${escT(m.nombre)}</b><span>${nf(v.at(-1), Math.abs(v.at(-1)) < 10 ? 2 : 0)} ${escT(m.unidad)}
+          <a href="${base}.csv" download>CSV</a><a href="${base}.json" download>metadatos</a></span></div><canvas data-g="${id}"></canvas></div>`;
+      }).join("") || `<p class="nota">Marca alguna serie abajo.</p>`;
+      q("ter-graficas").querySelectorAll("canvas[data-g]").forEach(cv => grafica(cv, sem, (j.valores || {})[cv.dataset.g] || []));
+    } catch (e) { c.innerHTML = `<div class="ter-ficha"><p class="nota">${escT(e.message)}</p></div>`; }
+  }
+  function grafica(cv, sem, val) {
+    const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (val.length < 2) return;
+    // series semanales largas: promedio por bloques para que quepan
+    const n = val.length, paso = Math.max(1, Math.floor(n / (W * 1.5)));
+    const xs = [], ys = [];
+    for (let i = 0; i < n; i += paso) { let s = 0, k = 0; for (let j = i; j < Math.min(n, i + paso); j++) { s += val[j]; k++; } xs.push(sem[i] / 52); ys.push(s / k); }
+    let lo = Math.min(...ys), hi = Math.max(...ys); if (hi - lo < 1e-9) { hi += 1; lo -= lo > 0 ? Math.min(1, lo) : 1; }
+    const x0 = xs[0], x1 = xs.at(-1) || 1, padL = 4, padB = 16;
+    const X = x => padL + (x - x0) / Math.max(x1 - x0, 1e-9) * (W - padL - 4), Y = y => 4 + (1 - (y - lo) / (hi - lo)) * (H - padB - 8);
+    g.strokeStyle = "#e1e6e1"; g.lineWidth = 1;
+    for (let k = 0; k <= 2; k++) { const y = 4 + k * (H - padB - 8) / 2; g.beginPath(); g.moveTo(padL, y); g.lineTo(W - 4, y); g.stroke(); }
+    g.fillStyle = "#5d6a65"; g.font = "10.5px Archivo, sans-serif"; g.textBaseline = "top";
+    g.fillText(nf(hi, Math.abs(hi) < 10 ? 2 : 0), padL + 2, 5); g.textBaseline = "bottom"; g.fillText(nf(lo, Math.abs(lo) < 10 ? 2 : 0), padL + 2, H - padB - 4);
+    g.textBaseline = "top"; g.fillText(`año ${Math.floor(x0)}`, padL, H - padB + 3); const t1 = `año ${Math.floor(x1)}`; g.fillText(t1, W - 4 - g.measureText(t1).width, H - padB + 3);
+    g.beginPath(); xs.forEach((x, i) => i ? g.lineTo(X(x), Y(ys[i])) : g.moveTo(X(x), Y(ys[i])));
+    g.strokeStyle = "#8b5a2b"; g.lineWidth = 1.6; g.stroke();
+  }
+
+  async function pintarRiesgo() {
+    const c = q("ter-cuerpo");
+    TER.tRiesgo = Date.now();
+    let R;
+    try { R = await api(`/${TER.pid}/riesgo`); } catch (e) { c.innerHTML = `<div class="ter-ficha"><p class="nota">${escT(e.message)}</p></div>`; return; }
+    if (TER.tab !== "riesgo") return;
+    const an = R.anuales || [], peor = an.length ? Math.max(...an) : 0;
+    const tipos = Object.entries(R.por_tipo || {}).sort((a, b) => b[1].pae - a[1].pae);
+    c.innerHTML = `<div class="ter-ficha">
+      <h2>Riesgo del territorio</h2><div class="sub">${nf(R.n_eventos)} eventos en ${nf(an.length)} años completos</div>
+      <div class="ter-cifras" style="margin:6px 0 12px">
+        <div><span class="v">$${nf(R.pae)}</span><span class="e">Pérdida anual esperada</span></div>
+        <div><span class="v">$${nf(peor)}</span><span class="e">Peor año</span></div>
+        <div><span class="v">$${nf(R.anio_actual)}</span><span class="e">Pérdidas de este año</span></div>
+        <div><span class="v">${nf(tipos.reduce((s, [, t]) => s + t.muertos, 0))}</span><span class="e">Muertos por desastres</span></div></div>
+      <h3>Curva de excedencia (pérdida anual)</h3><canvas id="ter-excedencia" style="width:100%;height:170px;display:block"></canvas>
+      <p class="nota">Cada punto es un año simulado: su pérdida y cada cuántos años se iguala o se supera (periodo de retorno empírico).</p>
+      <h3>Por amenaza</h3>
+      <table><tr><td><b>Amenaza</b></td><td><b>Eventos · muertos · PAE</b></td></tr>
+        ${tipos.map(([k, t]) => `<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${COLOR_EVENTO[k] || "#888"};margin-right:6px"></span>${escT(k)}</td>
+          <td>${nf(t.eventos)} · ${nf(t.muertos)} · $${nf(t.pae)}</td></tr>`).join("") || `<tr><td colspan="2">Sin eventos todavía.</td></tr>`}</table>
+      <h3>Los peores eventos</h3>
+      <ul class="hist">${(R.top || []).map(e => `<li><span class="f">${fecha(e.semana)}</span><br>
+        ${e.x != null ? `<a data-centrar="${e.x},${e.y}">${escT(e.tipo)}</a>` : escT(e.tipo)}${e.periodo_retorno ? ` (T ≈ ${nf(e.periodo_retorno)} años)` : ""}:
+        $${nf(e.perdida)}${e.muertos ? `, ${nf(e.muertos)} muertos` : ""}${e.familias ? `, ${nf(e.familias)} familias` : ""}${e.ha ? `, ${nf(e.ha, 1)} ha` : ""}</li>`).join("")}</ul>
+      <p class="nota">Las series de pérdidas, muertos, expuestos y memoria del riesgo están en la pestaña Series, grupo Riesgo.</p></div>`;
+    c.querySelectorAll("[data-centrar]").forEach(a => a.onclick = () => { const [x, y] = a.dataset.centrar.split(",").map(Number); centrar(x, y); });
+    excedencia(q("ter-excedencia"), an);
+  }
+  function excedencia(cv, an) {
+    const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.font = "10.5px Archivo, sans-serif"; g.fillStyle = "#5d6a65";
+    if (an.length < 2) { g.fillText("Hacen falta al menos dos años completos.", 6, 20); return; }
+    const o = an.slice().sort((a, b) => b - a), n = o.length;
+    const pts = o.map((v, i) => [(n + 1) / (i + 1), v]);
+    const Tmax = Math.max(...pts.map(p => p[0])), Lmax = Math.max(1, ...o);
+    const padL = 46, padB = 22, X = T => padL + Math.log(T) / Math.log(Tmax * 1.1) * (W - padL - 8), Y = v => 6 + (1 - v / Lmax) * (H - padB - 10);
+    g.strokeStyle = "#e1e6e1"; g.lineWidth = 1;
+    for (const T of [1, 2, 5, 10, 20, 50, 100]) { if (T > Tmax * 1.1) break; const x = X(T); g.beginPath(); g.moveTo(x, 6); g.lineTo(x, H - padB); g.stroke(); g.fillText(`${T}`, x - 3, H - padB + 13); }
+    g.fillText("años", W - 30, H - 4);
+    g.fillText(`$${nf(Lmax)}`, 2, 12); g.fillText("$0", 2, H - padB);
+    g.beginPath(); pts.forEach(([T, v], i) => i ? g.lineTo(X(T), Y(v)) : g.moveTo(X(T), Y(v))); g.strokeStyle = "#8b5a2b"; g.lineWidth = 1.6; g.stroke();
+    g.fillStyle = "#8b5a2b"; pts.forEach(([T, v]) => { g.beginPath(); g.arc(X(T), Y(v), 2.6, 0, 6.283); g.fill(); });
+  }
+
+  async function verFicha(tipo, id, x, y) {
+    const qs = new URLSearchParams({ tipo }); if (id != null) qs.set("id", id); if (x != null) { qs.set("x", x); qs.set("y", y); }
+    try { TER.ficha = await api(`/${TER.pid}/ficha?${qs}`); } catch (e) { TER.ficha = { error: e.message }; }
+    pestana("ficha");
+  }
+  const tabla = filas => `<table>${filas.filter(f => f[1] != null && f[1] !== "").map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>`;
+  const enlace = (tipo, id, txt) => `<a data-ft="${tipo}" data-fi="${id}">${escT(txt)}</a>`;
+  const hist = h => h && h.length ? `<h3>Historia</h3><ul class="hist">${h.slice().reverse().map(x => `<li><span class="f">${fecha(x.semana)}</span><br>${escT(x.texto)}</li>`).join("")}</ul>` : "";
+  function pintarFicha() {
+    const c = q("ter-cuerpo"), f = TER.ficha;
+    if (!f) { c.innerHTML = `<div class="ter-ficha"><p class="nota">Haz clic en el mapa: en un pueblo para ver su ficha, en una casa o un lote para ver la familia, o en cualquier lugar para ver su suelo y sus árboles.</p></div>`; return; }
+    if (f.error) { c.innerHTML = `<div class="ter-ficha"><p class="nota">${escT(f.error)}</p></div>`; return; }
+    let h = "";
+    if (f.tipo === "celda") {
+      const cuenta = {};
+      for (const a of f.arboles) { const k = `${a.especie}${a.estado === "tocón" ? " (tocón)" : ""}`; cuenta[k] = (cuenta[k] || 0) + 1; }
+      h = `<h2>${escT(f.uso[0].toUpperCase() + f.uso.slice(1))}</h2><div class="sub">${f.cerca_de ? `cerca de ${escT(f.cerca_de)} · ` : ""}${nf(f.x, 2)} km E, ${nf(f.y, 2)} km N</div>
+        ${tabla([["Altitud", `${nf(f.altitud_m)} m`], ["Temperatura", `${nf(f.temperatura_c, 1)} °C`], ["Lluvia", `${nf(f.lluvia_mm)} mm/año`],
+                 ["Pendiente", `${nf(f.pendiente_pct)} %`], ["Fertilidad", nf(f.fertilidad, 2)],
+                 ["Relieve", f.cambio_relieve_m ? `${f.cambio_relieve_m > 0 ? "subió" : "bajó"} ${nf(Math.abs(f.cambio_relieve_m), 1)} m por derrumbes` : null],
+                 ["Se inunda", f.inundable ? "sí, con las crecientes grandes" : null],
+                 ["Ladera inestable", f.susceptibilidad_derrumbe > 0.5 ? `sí (${nf(f.susceptibilidad_derrumbe * 100)} %)` : null],
+                 ["Camino", f.camino],
+                 ["Lote", f.lote ? `${escT(f.lote.cultivo || "")} · ${escT(f.lote.estado)} · ${nf(f.lote.ha, 2)} ha` : null],
+                 ["Familia", f.hogar != null ? enlace("hogar", f.hogar, "ver familia") : null]])}
+        ${Object.keys(f.fauna || {}).length ? `<h3>Animales a menos de 600 m</h3>${tabla(Object.entries(f.fauna).map(([k, n]) => [escT(k), nf(n)]))}` : ""}
+        ${Object.keys(f.peces || {}).length ? `<h3>Peces en este tramo</h3>${tabla(Object.entries(f.peces).map(([k, n]) => [escT(k), `${nf(n)} kg`]))}` : ""}
+        <h3>Árboles en esta celda (${f.arboles.length})</h3>${f.arboles.length ? `<ul>${Object.entries(cuenta).map(([k, n]) => `<li>${n} × ${escT(k)}</li>`).join("")}</ul>` : `<p class="nota">Ninguno.</p>`}
+        ${Object.keys(f.aptitud).length ? `<h3>Qué se da aquí</h3>${tabla(Object.entries(f.aptitud).sort((a, b) => b[1] - a[1]).map(([k, v]) => [escT(k), `${nf(v * 100)} %`]))}` : ""}`;
+    } else if (f.tipo === "hogar") {
+      h = `<h2>${escT(f.nombre)}</h2><div class="sub">${f.vivo ? "vive en el territorio" : "ya no vive aquí"}${f.cerca_de ? ` · cerca de ${escT(f.cerca_de)}` : ""}</div>
+        ${tabla([["Dinero", `$${nf(f.dinero, 1)}`], ["Bienestar", nf(f.bienestar, 2)], ["Llegó", fecha(f.llego_semana)], ["Reses", f.reses || null], ["Mulas", f.mulas || null],
+                 ["Arriero", f.arriero ? "sí" : null], ["Minero", f.minero ? `en la mina de ${escT(f.minero)}` : null],
+                 ["Semilla mejorada", f.semilla_mejorada ? "sí" : null], ["Fertilizante", f.fertilizante ? "sí" : null]])}
+        <h3>Personas</h3><ul>${f.miembros.map(m => `<li>${enlace("persona", m.id, m.nombre)}, ${m.sexo}, ${nf(m.edad)} años${m.vivo ? (m.preso ? " · en la cárcel" : m.herido ? " · herido" : "") : ` (${escT(m.causa === "se fue" ? "se fue" : m.causa === "huyó" ? "huyó" : "murió" + (m.causa ? ": " + m.causa : ""))})`}</li>`).join("")}</ul>
+        <h3>Lotes</h3>${f.lotes.length ? `<ul>${f.lotes.map(l => `<li>${escT(l.cultivo || "")}: ${nf(l.ha, 2)} ha, ${escT(l.estado)}</li>`).join("")}</ul>` : `<p class="nota">Sin tierra.</p>`}
+        ${Object.keys(f.despensa).length ? `<h3>Despensa</h3>${tabla(Object.entries(f.despensa).map(([k, v]) => [escT(k), nf(v, 1)]))}` : ""}
+        ${f.x != null ? `<p><a data-centrar="${f.x},${f.y}">Ver su casa en el mapa</a></p>` : ""}${hist(f.historia)}`;
+    } else if (f.tipo === "persona") {
+      h = `<h2>${escT(f.nombre)}</h2><div class="sub">${f.sexo}, ${nf(f.edad)} años${f.vivo ? "" : f.causa === "se fue" ? " · se fue del territorio" : ` · murió (${escT(f.causa)})`}</div>
+        ${tabla([["Nació", fecha(Math.max(0, f.nacio_semana))], ["Salud", f.vivo ? nf(f.salud, 2) : null], ["Hogar", enlace("hogar", f.hogar, "ver hogar")],
+                 ["Padre", f.padre ? enlace("persona", f.padre.id, f.padre.nombre) : null], ["Madre", f.madre ? enlace("persona", f.madre.id, f.madre.nombre) : null],
+                 ["Pareja", f.pareja ? enlace("persona", f.pareja.id, f.pareja.nombre) : null]])}
+        ${f.hijos.length ? `<h3>Hijos</h3><ul>${f.hijos.map(x => `<li>${enlace("persona", x.id, x.nombre)}${x.vivo ? "" : " (ya no está)"}</li>`).join("")}</ul>` : ""}`;
+    } else if (f.tipo === "pueblo") {
+      h = `<h2>${escT(f.nombre)}</h2><div class="sub">${escT(f.nivel)}${f.vivo ? "" : " (abandonado)"} · ${nf(f.poblacion)} habitantes en su zona</div>
+        ${tabla([["Fundado", fecha(f.fundado_semana)], ["Altitud", `${nf(f.altitud_m)} m`], ["Temperatura", `${nf(f.temperatura_c, 1)} °C`],
+                 ["Cabecera municipal", f.cabecera ? `sí · tesoro $${nf(f.tesoro)}` : null], ["Camino a la puerta", f.camino],
+                 ["Estación del tren", f.estacion_tren ? "sí" : null], ["Epidemia", f.epidemia ? `${escT(f.epidemia)}, ahora` : null]])}
+        ${f.servicios && f.servicios.length ? `<h3>Servicios</h3><p>${f.servicios.map(escT).join(", ")}</p>` : ""}
+        ${Object.keys(f.usos_ha).length ? `<h3>Lo que se cultiva alrededor</h3>${tabla(Object.entries(f.usos_ha).map(([k, v]) => [escT(k), `${nf(v, 1)} ha`]))}` : ""}
+        ${f.hogares_cerca.length ? `<h3>Familias cerca</h3><p>${f.hogares_cerca.map(x => enlace("hogar", x.id, x.nombre)).join(", ")}</p>` : ""}
+        <p><a data-centrar="${f.x},${f.y}">Ver en el mapa</a></p>${hist(f.historia)}`;
+    }
+    c.innerHTML = `<div class="ter-ficha">${h}</div>`;
+    c.querySelectorAll("[data-ft]").forEach(a => a.onclick = () => verFicha(a.dataset.ft, a.dataset.fi));
+    c.querySelectorAll("[data-centrar]").forEach(a => a.onclick = () => { const [x, y] = a.dataset.centrar.split(",").map(Number); centrar(x, y); });
+  }
+})();
