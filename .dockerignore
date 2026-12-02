@@ -1,0 +1,11 @@
+.git
+mis_mapas
+mis_mapas_respaldo_*
+dataset_demo
+export_demo
+respaldo_red
+capturas
+simulador_orografia.ipynb
+__pycache__
+**/__pycache__
+*.pyc

@@ -7,3 +7,4 @@ Procfile text eol=lf
 *.css text eol=lf
 *.md text eol=lf
 *.txt text eol=lf
+Dockerfile text eol=lf

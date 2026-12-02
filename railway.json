@@ -5,5 +5,9 @@
     "healthcheckPath": "/api/demo",
     "healthcheckTimeout": 300,
     "restartPolicyType": "ON_FAILURE"
+  },
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "Dockerfile"
   }
 }
