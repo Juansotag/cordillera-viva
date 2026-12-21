@@ -42,11 +42,11 @@ ESTACION = np.array([0.55, 0.6, 1.0, 1.45, 1.35, 0.75, 0.6, 0.7, 1.0, 1.5, 1.45,
 ESTACION = ESTACION / ESTACION.mean()
 SIEMBRA_MESES = {2, 3, 8, 9}                       # se siembra al empezar las lluvias
 
-# El modelo de relieve fija los bordes del mapa a su nivel base: en un millón de años el interior sube y el borde no, así
-# que queda una franja de unos cientos de metros que cae en despeñadero. Esa franja no es territorio habitable: ahí no se
-# abren fincas ni se ponen casas, y la puerta va adentro, en tierra firme.
-BORDE_M = 250.0
-PUERTA_ADENTRO_M = 400.0
+# El modelo de relieve fija los bordes del mapa a su nivel base, así que junto al borde el terreno puede caer en
+# despeñadero. Solo se reserva una franja mínima (una o dos celdas): lo empinado ya lo descartan los filtros de pendiente
+# de casas y lotes, y el resto del borde es territorio habitable como cualquier otro. La puerta va un poco adentro.
+BORDE_M = 20.0
+PUERTA_ADENTRO_M = 100.0
 
 COLOR_CULTIVO = {"maiz": (226, 196, 84), "frijol": (165, 112, 66), "yuca": (205, 182, 118), "platano": (118, 168, 58),
                  "papa": (186, 146, 104), "arracacha": (214, 204, 150), "hortalizas": (86, 172, 92), "cafe": (106, 58, 40),
@@ -384,11 +384,24 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
             ok = borde & (self.uso != AGUA) & (self.uso != ROCA) & (self.pend < 0.6)
             if not ok.any():
                 ok = borde & (self.uso != AGUA)
-            zz = np.where(ok, self.z, np.inf)
-            i, j = np.unravel_index(int(np.argmin(zz)), zz.shape)
-        i, j = self._puerta_adentro(int(i), int(j))
+            puerto = not ok.any()
+            if puerto:
+                # isla: el borde es todo mar; la gente llega por barco a la costa más cercana al borde
+                tierra = (self.uso != AGUA) & (self.uso != ROCA) & (self.pend < 0.6)
+                if not tierra.any():
+                    tierra = self.uso != AGUA
+                ii, jj = np.nonzero(tierra)
+                dist = np.minimum.reduce([ii, jj, self.ny - 1 - ii, self.nx - 1 - jj])
+                q = int(np.argmin(dist))
+                i, j = int(ii[q]), int(jj[q])
+            else:
+                zz = np.where(ok, self.z, np.inf)
+                i, j = np.unravel_index(int(np.argmin(zz)), zz.shape)
+        puerto = locals().get("puerto", False)
+        if not puerto:
+            i, j = self._puerta_adentro(int(i), int(j))
         tipo = str(self.form.get("tipo_puerta", "parada"))
-        base = "Estación" if tipo == "estacion" else "Parada de mulas"
+        base = "Puerto" if puerto else "Estación" if tipo == "estacion" else "Parada de mulas"
         nom = self._nombre_lugar(i, j, puerta=True)
         self.puertas.append({"id": 0, "i": int(i), "j": int(j), "x": (j + 0.5) * self.dx / 1000, "y": (i + 0.5) * self.dx / 1000,
                              "tipo": tipo, "nombre": f"{base} de {nom}", "lugar": nom})
@@ -397,7 +410,7 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         """La puerta no va en el borde mismo (ahí el relieve cae en despeñadero y ningún camino llega): va en la tierra
         firme más cercana a 400 m o más del borde, poco empinada, sin agua ni roca."""
         b = max(int(math.ceil(min(PUERTA_ADENTRO_M, 0.1 * min(self.nx, self.ny) * self.dx) / self.dx)), self._borde_celdas() + 2)
-        r = 3 * b
+        r = max(3 * b, int(math.ceil(1500.0 / self.dx)))     # se busca tierra firme hasta ~1,5 km a la redonda
         i0, i1, j0, j1 = max(0, i - r), min(self.ny, i + r + 1), max(0, j - r), min(self.nx, j + r + 1)
         yy, xx = np.mgrid[i0:i1, j0:j1]
         dentro = (yy >= b) & (yy < self.ny - b) & (xx >= b) & (xx < self.nx - b)

@@ -26,6 +26,13 @@ PEND_CAMINO = 6.0               # costo extra por pendiente a lo largo del camin
 MANT_KM = (0, 0, 10, 60, 250)   # $ por km y año de mantenimiento
 REPARAR_KM = (20, 20, 60, 300, 1200)
 MAX_PENDIENTES = 2              # caminos pedidos al trazador a la vez
+EMPALME_M = 30.0                # una trocha nueva termina donde llega a menos de esto de otro camino (abierto o en obra)
+TROCHA_MIN_KM = 0.08            # más corta que esto, no vale la pena abrirla
+RIO_VADO_M = 8.0                # un cauce más angosto se cruza a pie (vado o palos); más ancho, en canoa o por puente
+CRUCE_MAX_M = 60.0              # una trocha cruza agua ancha (puente o pasarela) hasta este largo; más, va en canoa
+VADO_K = 3.0                    # costo extra por km de monte en celdas con quebradas que hay que vadear
+CANOA_K = 0.7                   # costo por km en canoa frente a 1 km de monte plano
+CANOA_EMBARQUE_KM = 1.0         # embarcar y desembarcar la carga equivale a este trayecto por el monte
 
 _CACHE = {}                     # geometría de la red por partida (no va al pickle)
 
@@ -138,6 +145,78 @@ class Fase5:
         _CACHE["geo"] = g
         return g
 
+    def _agua_ancha(self):
+        """Máscara fina del agua que no se cruza a pie: lagos, mar y cauces de RIO_VADO_M o más de ancho (en caché)."""
+        clave = (id(self), self.ny, self.nx)
+        g = _CACHE.get("agua")
+        if g is not None and g[0] == clave:
+            return g[1]
+        agua = np.asarray(self.agua, bool)
+        rio = np.asarray(self.strahler) > 0
+        ancho = np.asarray(getattr(self, "ancho_rio", np.zeros(agua.shape)), np.float32)
+        m = agua & (np.asarray(self.lago, bool) | ~rio | (ancho >= RIO_VADO_M))
+        _CACHE["agua"] = (clave, m)
+        return m
+
+    def _puntos_red_y_obra(self):
+        """Puntos (m) cada ~10 m de los caminos abiertos y de las trochas en obra, con su árbol de búsqueda (o None)."""
+        from scipy.spatial import cKDTree
+        P = [self._geo_red()["P"]]
+        for t in self.trazados.values():
+            if t.get("estado") == "construyendo" and t.get("xy"):
+                Q = np.asarray(t["xy"], float) * 1000.0
+                for a, b in zip(Q[:-1], Q[1:]):
+                    n = max(1, int(math.ceil(math.hypot(*(b - a)) / max(self.dx, 10.0))))
+                    P.append(a + (b - a) * (np.arange(n)[:, None] / n))
+                P.append(Q[-1:])
+        P = np.concatenate([p.reshape(-1, 2) for p in P]) if P else np.zeros((0, 2))
+        return P, (cKDTree(P) if len(P) else None)
+
+    def _recortar_trocha(self, xy):
+        """Recorta el eje de una trocha nueva donde toca otro camino (abierto o en obra), para empalmar en vez de correr
+        en paralelo, y antes de entrar a agua que no se vadea (ese paso se hace en canoa). Devuelve (eje, motivo)."""
+        Q = np.asarray(xy, float) * 1000.0
+        pts, idx = [Q[0]], [0]
+        for q, (a, b) in enumerate(zip(Q[:-1], Q[1:])):
+            n = max(1, int(math.ceil(math.hypot(*(b - a)) / max(self.dx / 2, 5.0))))
+            for s in range(1, n + 1):
+                pts.append(a + (b - a) * s / n)
+                idx.append(q + 1 if s == n else -1)
+        pts = np.array(pts)
+        seg = np.r_[0.0, np.cumsum(np.hypot(np.diff(pts[:, 0]), np.diff(pts[:, 1])))]
+        corte, motivo, snap = len(pts) - 1, None, None
+        jj = np.clip((pts[:, 0] / self.dx).astype(int), 0, self.nx - 1)
+        ii = np.clip((pts[:, 1] / self.dx).astype(int), 0, self.ny - 1)
+        # un cruce corto de río es un puente o una pasarela; lo que va por agua ancha más de CRUCE_MAX_M (un lago, el mar,
+        # o el cauce a lo largo) no es trocha: se corta antes y ese tramo se hace en canoa
+        moja = self._agua_ancha()[ii, jj]
+        q = 0
+        while q < len(moja):
+            if moja[q]:
+                r = q
+                while r + 1 < len(moja) and moja[r + 1]:
+                    r += 1
+                if seg[r] - seg[q] > CRUCE_MAX_M:
+                    corte, motivo = max(0, q - 1), "agua"
+                    break
+                q = r + 1
+            else:
+                q += 1
+        P, arbol = self._puntos_red_y_obra()
+        if arbol is not None:
+            d, k = arbol.query(pts[:corte + 1])
+            cerca = np.nonzero((d <= EMPALME_M) & (seg[:corte + 1] > 2 * EMPALME_M))[0]
+            if len(cerca):
+                corte, motivo, snap = int(cerca[0]), "empalme", P[int(k[cerca[0]])]
+        if seg[corte] < TROCHA_MIN_KM * 1000:
+            return None, motivo
+        eje = [pts[q] for q in range(corte + 1) if idx[q] >= 0] + [pts[corte]]
+        if snap is not None:
+            eje.append(snap)
+        out = [[round(float(x) / 1000, 4), round(float(y) / 1000, 4)] for x, y in eje]
+        limpio = [out[0]] + [p for a, p in zip(out[:-1], out[1:]) if p != a]
+        return (limpio if len(limpio) >= 2 else None), motivo
+
     def _red_cambio(self, xy=None):
         """La red cambió: nueva versión (y, si se da, la zona que cambió, para rehacer los senderos de cerca)."""
         self.red_ver = getattr(self, "red_ver", 0) + 1
@@ -161,9 +240,15 @@ class Fase5:
         M = self.E["mercado"]
         pend_c = self._gruesa(np.minimum(self.pend, 2.0))
         bos_c = self._gruesa((self.uso == 0).astype(np.float32))
-        agua_c = self._gruesa(self.lago.astype(np.float32))
+        ancha = self._agua_ancha()
+        ancha_c = self._gruesa(ancha.astype(np.float32))
+        vado_c = self._gruesa(np.asarray(self.agua, bool).astype(np.float32))     # quebradas y ríos que hay que cruzar
         roca_c = self._gruesa((self.uso == 7).astype(np.float32))
-        k = 1 + M["pendiente_factor"] * pend_c + M["monte_factor"] * bos_c + 25 * agua_c + 4 * roca_c
+        k = 1 + M["pendiente_factor"] * pend_c + M["monte_factor"] * bos_c + VADO_K * np.minimum(1.0, 8 * vado_c) + 4 * roca_c
+        # canoa: donde la celda gruesa es sobre todo agua ancha (lago, mar, río grande) la carga va en bote
+        en_agua = ancha_c > 0.5
+        k = np.where(en_agua, CANOA_K, k)
+        self._agua_c = en_agua.ravel()
         ny, nx = k.shape
         idx = np.arange(ny * nx).reshape(ny, nx)
         A, B, W = [], [], []
@@ -172,6 +257,7 @@ class Fase5:
             a = idx[max(0, -di):ny - max(0, di), max(0, -dj):nx - max(0, dj)].ravel()
             b = idx[max(0, di):ny - max(0, -di) or None, max(0, dj):nx - max(0, -dj) or None].ravel()
             w = 0.5 * (k.ravel()[a] + k.ravel()[b]) * lado * math.hypot(di, dj)
+            w = w + CANOA_EMBARQUE_KM * (self._agua_c[a] != self._agua_c[b])     # embarcar o desembarcar
             A += [a, b]
             B += [b, a]
             W += [w, w]
@@ -450,6 +536,8 @@ class Fase5:
         # tráfico de cada camino (t/año, promedio de sus aristas pesado por su largo) y carga por el monte
         suma = {}
         monte = {}
+        canoa = 0.0
+        agua_c = getattr(self, "_agua_c", None)
         at = getattr(self, "_arista_tramo", {})
         for (u, v), kg in flujo.items():
             d = at.get((u, v)) or at.get((v, u))
@@ -458,8 +546,17 @@ class Fase5:
                 e = suma.setdefault(tid, [0.0, 0.0])
                 e[0] += kg / 1000 * km
                 e[1] += km
+            elif agua_c is not None and (agua_c[u] or agua_c[v]):
+                canoa += kg / 1000                        # va en canoa: no pide trocha
             else:
                 monte[(u, v)] = kg / 1000
+        if canoa > 1 and "primera_canoa" not in self.hitos:
+            self.hitos.add("primera_canoa")
+            c0 = next(((u, v) for (u, v) in flujo if agua_c[u] or agua_c[v]), None)
+            xy = self._cxy(c0[0]) if c0 else (None, None)
+            self._noticia("caminos", "Los vecinos empiezan a pasar la carga en canoa: por el agua sale más barato que "
+                                     "rodear por el monte.", *xy)
+        self.carga_canoa_t = canoa
         for tid, t in self._abiertos().items():
             e = suma.get(tid)
             nuevo = (e[0] / t["largo_km"]) if e and t["largo_km"] > 0 else 0.0
@@ -545,16 +642,17 @@ class Fase5:
 
         ocupado += [[b[0], b[1]] for b in getattr(self, "red_bloqueo", []) if b[2] > self.semana]
 
+        _, arbol_ro = self._puntos_red_y_obra()           # caminos abiertos y trochas que se están abriendo
+
         def libre(x, y, r=1.0):
+            if arbol_ro is not None and np.isfinite(arbol_ro.query([x * 1000, y * 1000], distance_upper_bound=PUEBLO_LEJOS_M)[0]):
+                return False                              # ya pasa (o va a pasar) un camino cerca
             return all(math.hypot(x - a, y - b) > r for a, b in ocupado)
-        geo = self._geo_red()
         # 1) pueblos
         for a in sorted((a for a in self.asentamientos if a["vivo"]), key=lambda a: -a["poblacion"]):
             if len(pend) >= MAX_PENDIENTES:
                 return
             x, y = (a["j"] + 0.5) * self.dx / 1000, (a["i"] + 0.5) * self.dx / 1000
-            if geo["arbol"] is not None and np.isfinite(geo["arbol"].query([x * 1000, y * 1000], distance_upper_bound=PUEBLO_LEJOS_M)[0]):
-                continue
             if not libre(x, y):
                 continue
             c = (a["i"] // self.fc) * self.nxc + a["j"] // self.fc
@@ -635,6 +733,18 @@ class Fase5:
         r = {k: ruta[k] for k in ("xy_km", "perfil", "estructuras", "puentes_km", "alcantarillas_km", "largo_km") if k in ruta} if ruta else None
         tipo = job.get("tipo", "pueblo")
         if tipo != "mejora":
+            # empalma con el primer camino que toca (no corre en paralelo) y no se mete al agua que no se vadea
+            Q0 = np.asarray(xy, float)
+            L0 = float(np.hypot(np.diff(Q0[:, 0]), np.diff(Q0[:, 1])).sum())
+            xy, motivo = self._recortar_trocha(xy)
+            if xy is None:
+                # el origen ya está junto a un camino o solo se llega por agua: esa zona no vuelve a pedir en un año
+                x0, y0 = job["origen"]
+                self.red_bloqueo = [b for b in getattr(self, "red_bloqueo", []) if b[2] > self.semana] + [[x0, y0, self.semana + SEM]]
+                return
+            Q1 = np.asarray(xy, float)
+            if L0 - float(np.hypot(np.diff(Q1[:, 0]), np.diff(Q1[:, 1])).sum()) > 0.06:
+                r = None                                  # se recortó de verdad: el perfil del trazador ya no aplica
             # una trocha que da una vuelta enorme no la abre nadie: esa zona espera un año antes de volver a pedir
             Q = np.asarray(xy, float)
             L = float(np.hypot(np.diff(Q[:, 0]), np.diff(Q[:, 1])).sum())
