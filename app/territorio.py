@@ -172,6 +172,10 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         self._init_fase2(tr)
         self._init_fase3(tr)
         self._init_fase4()
+        # una partida nueva ya nace con el borde y las fincas de la versión actual: las migraciones de partidas viejas
+        # (correr el borde, rehacer la forma de todas las fincas) no le aplican al cargarla
+        self.borde_v = 1
+        self.lotes_v = 3
         self._preparar_orillas(tr)
         self._catalogo_series()
         self._puertas_iniciales()
