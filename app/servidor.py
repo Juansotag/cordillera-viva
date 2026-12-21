@@ -2147,12 +2147,27 @@ def _carpeta_partida(mid, pid):
     return os.path.join(mapas.carpeta(mid), "partidas", pid)
 
 
+_CARGANDO = {}                                       # (mapa, partida) -> candado de su carga
+
+
 def _corredor(mid, pid):
-    """La partida en memoria o, si está guardada, la carga."""
+    """La partida en memoria o, si está guardada, la carga. Una partida grande puede tardar minutos en cargar: mientras
+    tanto, las demás peticiones por la misma partida esperan esa carga en vez de empezar otra (dos cargas a la vez de
+    una partida de cientos de MB llenan la memoria)."""
     with _CANDADO_P:
         c = PARTIDAS.get((mid, pid))
         if c is not None:
             return c, None
+        candado = _CARGANDO.setdefault((mid, pid), threading.Lock())
+    with candado:
+        with _CANDADO_P:
+            c = PARTIDAS.get((mid, pid))
+            if c is not None:
+                return c, None
+        return _cargar_corredor(mid, pid)
+
+
+def _cargar_corredor(mid, pid):
     carpeta = _carpeta_partida(mid, pid)
     if not os.path.exists(os.path.join(carpeta, "partida.pkl")):
         return None, (jsonify(error="Esa partida no existe."), 404)
