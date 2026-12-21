@@ -696,7 +696,8 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
             return None
         lt = self._abrir_lote_(h, uso_obj)
         if lt is None:
-            h.espera_lote = self.semana + 26
+            # con hambre se vuelve a buscar pronto; sin apuro, en medio año
+            h.espera_lote = self.semana + (8 if getattr(h, "comida_ratio", 1.0) < 0.85 else 26)
         return lt
 
     def _crecer_lote(self, si, sj, n_obj, valida, prefer=None):
@@ -781,7 +782,8 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         if mejor is None:
             return None
         k, si, sj = mejor
-        ha_obj = {"comida": 0.5, "venta": 0.75 if h.dinero < 80 else 1.25, "potrero": 1.5 if h.dinero < 600 else 3.0}[uso_obj]
+        n_pers = sum(1 for p in h.miembros if self.p_vivo[p])
+        ha_obj = {"comida": max(0.5, 0.2 * n_pers), "venta": 0.75 if h.dinero < 80 else 1.25, "potrero": 1.5 if h.dinero < 600 else 3.0}[uso_obj]
         n_obj = int(ha_obj * 10000 / (self.dx * self.dx))
         apt_k = self.apt[k]
         # crece desde la semilla por celdas libres y aptas, como una elipse irregular alargada a lo largo de las curvas
@@ -966,6 +968,11 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
     def _frontera(self):
         """Fracción de la tierra utilizable que sigue libre (monte, rastrojo o abierto sin dueño)."""
         util = (self.uso != AGUA) & (self.uso != ROCA)
+        # solo cuenta la tierra donde algo se da (algún cultivo o el potrero con aptitud > 0,15): el páramo frío no es frontera
+        if getattr(self, "_apta_sem", -1) != self.semana or not hasattr(self, "_apta"):
+            self._apta = np.maximum.reduce([self.apt[k] for k in self.apt]) > 0.15
+            self._apta_sem = self.semana
+        util &= self._apta
         libre = ES_LIBRE[self.uso] & (self.lote_de == -1) & util
         return float(libre.sum()) / max(1, int(util.sum()))
 
@@ -975,7 +982,10 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         bien = float(np.mean([h.bienestar for h in vivos])) if vivos else 0.7
         frontera = self._frontera()
         atr = float(np.clip((bien - 0.55) * 4, 0, 1.5)) * min(1.0, (frontera / 0.6) ** 1.5)
-        n = int(self.rng.poisson(L["hogares_mes_min"] * min(1.0, frontera / 0.2))) + int(self.rng.poisson(L["hogares_mes_extra"] * atr))
+        # la noticia corre: si a los que ya están les va mal, llegan menos aun con tierra libre
+        voz = float(np.clip((bien - 0.35) / 0.25, 0, 1))
+        n = int(self.rng.poisson(L["hogares_mes_min"] * min(1.0, frontera / 0.2) * voz)) \
+            + int(self.rng.poisson(L["hogares_mes_extra"] * atr))
         if self.semana < getattr(self, "fiebre_oro_hasta", -1):
             n += int(self.rng.poisson(1.5))
         for _ in range(n):
@@ -1103,7 +1113,11 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                 B = self.E["bienes"][c["producto"]]
                 if B["grupo"] == "comida":
                     ciclos = 52 / c["ciclo_sem"] if not c["perenne"] else 1
-                    prod_com += c["rend_kg_ha"] * lt.ha * 0.6 * ciclos * B["raciones_kg"]
+                    # lo que de verdad rinde el lote (aptitud × fertilidad), no un 0,6 fijo: en tierra fría la cosecha
+                    # real es mucho menor y, con el 0,6, el hogar creía que le alcanzaba y no abría más tierra
+                    li, lj = np.divmod(lt.celdas, self.nx)
+                    rinde = float((self.apt[lt.cultivo][li, lj] * self.fert[li, lj]).mean())
+                    prod_com += c["rend_kg_ha"] * lt.ha * rinde * ciclos * B["raciones_kg"]
         libre_anual = (cap - carga) * 52
         self._decidir_mineria(h, libre_anual)
         if not tumbando and libre_anual > 25:
@@ -1113,7 +1127,7 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                 self._abrir_lote(h, "venta")
         precio_res = self.p_ext["ganado"] * (1 + self.E["mercado"]["margen_importacion"])
         cultivado = sum(self.lotes[l].ha for l in h.lotes if self.lotes[l].estado == "cultivo")
-        if h.dinero > 10 * precio_res and not tumbando and cultivado >= 1.0 and self.semana - h.llego > 104:
+        if h.dinero > 3 * precio_res and not tumbando and cultivado >= 0.5 and self.semana - h.llego > 52:
             pot = sum(self.lotes[l].ha for l in h.lotes if self.lotes[l].estado == "potrero")
             if pot * self.E["potrero"]["reses_ha"] <= h.reses + 1:
                 if self.rng.random() < 0.25:
