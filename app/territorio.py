@@ -349,9 +349,10 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         # el rastrojo sin dueño con árboles vuelve a ser monte
         self.uso[(self.uso == RASTROJO) & (self.lote_de < 0) & (n_viv >= 4)] = BOSQUE
         self.uso[(self.uso == ABIERTO) & (n_viv >= 4)] = BOSQUE
-        # fertilidad: se recupera bajo monte y rastrojo; el cultivo en ladera la erosiona
+        # fertilidad: se recupera bajo monte y rastrojo (13 % de lo que le falta cada año: un barbecho de 5 a 8 años
+        # devuelve casi toda la fertilidad); el cultivo en ladera la erosiona
         rec = np.isin(self.uso, (BOSQUE, RASTROJO, ABIERTO))
-        self.fert = np.where(rec, self.fert + 0.05 * (self.fert_pot - self.fert), self.fert)
+        self.fert = np.where(rec, self.fert + 0.13 * (self.fert_pot - self.fert), self.fert)
         ero = (self.uso == CULTIVO)
         self.fert = np.where(ero, self.fert - 0.02 * np.minimum(self.pend, 1.0), self.fert).astype(np.float32)
         np.clip(self.fert, 0.05, 1.0, out=self.fert)

@@ -384,7 +384,7 @@
    "perenne": false,
    "rend_kg_ha": 8000,
    "jornales_ha": 120,
-   "agota": 0.14
+   "agota": 0.08
   },
   "arracacha": {
    "nombre": "Arracacha",
@@ -648,6 +648,7 @@
     1500
    ]
   ],
+  "municipio_pob": 800,
   "mercado_desde": "vereda",
   "celda_m": 250,
   "pob_celda_min": 15
