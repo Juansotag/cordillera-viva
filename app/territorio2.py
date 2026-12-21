@@ -501,12 +501,12 @@ class Fase2:
         nv = self.E["asentamientos"]["niveles"]
         n_cab = len(nv) - 1
         if self.municipio is None:
-            # el municipio nace cuando el territorio llega a "municipio_pob" habitantes (800 por defecto) y ya hay un
-            # corregimiento: su cabecera es el asentamiento mayor (en Colombia la mayoría de la gente de un municipio
-            # rural vive fuera del casco)
+            # el municipio nace cuando el territorio llega a "municipio_pob" habitantes (800 por defecto): su cabecera es
+            # el asentamiento mayor, sea del tamaño que sea (en Colombia la mayoría de la gente de un municipio rural vive
+            # fuera del casco, y la cabecera crece después, con la alcaldía, la escuela y el mercado)
             pob = self.series["poblacion"][-1] if self.series.get("poblacion") else 0
             umbral = self.E["asentamientos"].get("municipio_pob", 800)
-            cab = [a for a in self.asentamientos if a["vivo"] and a["nivel"] >= 2] if pob >= umbral else []
+            cab = [a for a in self.asentamientos if a["vivo"]] if pob >= umbral else []
             if cab:
                 a = max(cab, key=lambda x: x["poblacion"])
                 self.municipio = {"cabecera": a["id"], "nombre": a["nombre"], "tesoro": 0.0, "creado": self.semana,

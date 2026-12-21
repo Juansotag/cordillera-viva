@@ -47,6 +47,13 @@ SIEMBRA_MESES = {2, 3, 8, 9}                       # se siembra al empezar las l
 # de casas y lotes, y el resto del borde es territorio habitable como cualquier otro. La puerta va un poco adentro.
 BORDE_M = 20.0
 PUERTA_ADENTRO_M = 100.0
+# Pueblos: junto a cada puerta (estación, parada, puerto) nace un caserío que no se muere; y una parte de las familias
+# con finca vive en el casco del pueblo más cercano si su finca les queda a pie.
+CASCO_FRAC = 0.25               # fracción de las familias de la comarca de un pueblo que quiere vivir en el casco
+CASCO_RADIO_KM = 3.5            # la comarca: familias con casa a menos de esto del centro
+CASCO_FINCA_KM = 3.0            # la finca más lejana a menos de esto del pueblo (se va y se vuelve a pie)
+CASCO_PROB_MES = 0.04           # probabilidad mensual de que una familia que cumple se decida a mudarse
+R_CASCO_M = 400.0               # a menos de esto del centro ya se vive en el casco
 
 COLOR_CULTIVO = {"maiz": (226, 196, 84), "frijol": (165, 112, 66), "yuca": (205, 182, 118), "platano": (118, 168, 58),
                  "papa": (186, 146, 104), "arracacha": (214, 204, 150), "hortalizas": (86, 172, 92), "cafe": (106, 58, 40),
@@ -1163,10 +1170,22 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
             if not h.fertil and h.dinero > 60 and self.rng.random() < 0.002 + 0.02 * uso_f:
                 h.fertil = True
                 h.historia.append((self.semana, "Empieza a usar fertilizante."))
-        # sin tierra o arrieros: a vivir al pueblo (cerca de la plaza)
-        if (not h.lotes or h.arriero) and self.rng.random() < 0.35:
-            a = self._asentamiento_cerca(h.casa, 3.0)
-            if a and a["nivel"] >= 1 and math.hypot(divmod(h.casa, self.nx)[0] - a["i"], divmod(h.casa, self.nx)[1] - a["j"]) * self.dx > 400:
+        # a vivir al pueblo (cerca de la plaza): los sin tierra y los arrieros siempre que puedan; los demás mientras el
+        # pueblo tenga menos de CASCO_FRAC de las familias de su comarca en el casco, si su finca queda a pie del pueblo
+        # (casa en el pueblo y finca afuera, como en la mayoría de los municipios rurales)
+        sin_finca = not h.lotes or h.arriero
+        if (sin_finca and self.rng.random() < 0.35) or (h.lotes and self.rng.random() < CASCO_PROB_MES):
+            a = self._asentamiento_cerca(h.casa, CASCO_RADIO_KM)
+            if a and not sin_finca:
+                falta = getattr(self, "_casco_falta", {}).get(a["id"], 0)
+                ci, cj = a["i"], a["j"]
+                lejos = max((math.hypot(int(self.lotes[lid].celdas[0]) // self.nx - ci, int(self.lotes[lid].celdas[0]) % self.nx - cj)
+                             for lid in h.lotes if lid in self.lotes and len(self.lotes[lid].celdas)), default=0.0) * self.dx / 1000
+                if falta <= 0 or lejos > CASCO_FINCA_KM:
+                    a = None
+                else:
+                    self._casco_falta[a["id"]] = falta - 1
+            if a and math.hypot(divmod(h.casa, self.nx)[0] - a["i"], divmod(h.casa, self.nx)[1] - a["j"]) * self.dx > R_CASCO_M:
                 nueva = self._sitio_en_pueblo(a)
                 if nueva is not None:
                     i, j = divmod(h.casa, self.nx)
@@ -1595,6 +1614,21 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
             a["historia"].append((self.semana, txt))
             self._noticia("asentamiento", txt, *self._xy(ii * self.nx + jj))
             cambio = True
+        # junto a cada puerta nace un caserío desde el comienzo: tiendas, bodegas y posada para los que llegan
+        for pu in self.puertas:
+            pi_, pj_ = int(pu["i"]), int(pu["j"])
+            if any(math.hypot(pi_ // self.fc - a, pj_ // self.fc - b) < sep for a, b, _ in centros):
+                continue
+            nombre = pu.get("lugar") or self._nombre_lugar(pi_, pj_)
+            a = {"id": self.sig_asent, "nombre": nombre, "i": pi_, "j": pj_, "nivel": 0, "poblacion": 0,
+                 "fundado": self.semana, "vivo": True, "max_nivel": 0, "historia": [], "puerta": True}
+            self.sig_asent += 1
+            self.asentamientos.append(a)
+            centros.append((pi_ // self.fc, pj_ // self.fc, a))
+            txt = f"Junto a la {pu['nombre']} nace el caserío de {nombre}: tiendas, bodegas y una posada para los que llegan."
+            a["historia"].append((self.semana, txt))
+            self._noticia("asentamiento", txt, *self._xy(pi_ * self.nx + pj_))
+            cambio = True
         # población de cada uno: su zona (la celda gruesa va al centro más cercano a menos de ~1,5 km)
         if centros:
             yy, xx = np.mgrid[0:self.nyc, 0:self.nxc]
@@ -1605,7 +1639,7 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
             for k, (_, _, a) in enumerate(centros):
                 a["poblacion"] = int(tot[k])
                 n = a["poblacion"]
-                if n < niveles[0][1] * 0.5 and self.semana - a["fundado"] > 52:
+                if n < niveles[0][1] * 0.5 and self.semana - a["fundado"] > 52 and not a.get("puerta"):
                     a["vivo"] = False
                     txt = f"{a['nombre']} queda casi vacío: sus familias se fueron o se dispersaron."
                     a["historia"].append((self.semana, txt))
@@ -1622,6 +1656,18 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                     a["max_nivel"] = nivel
                     cambio = True
                 a["nivel"] = nivel
+        # cuántas familias más quiere cada pueblo en su casco este mes (CASCO_FRAC de su comarca)
+        self._casco_falta = {}
+        vivos = [a for a in self.asentamientos if a["vivo"]]
+        if vivos:
+            casas = np.array([divmod(h.casa, self.nx) for h in self.hogares.values() if h.vivo and h.casa >= 0], float).reshape(-1, 2)
+            for a in vivos:
+                if not len(casas):
+                    break
+                d = np.hypot(casas[:, 0] - a["i"], casas[:, 1] - a["j"]) * self.dx
+                comarca = int((d <= CASCO_RADIO_KM * 1000).sum())
+                en_casco = int((d <= R_CASCO_M).sum())
+                self._casco_falta[a["id"]] = max(0, int(round(CASCO_FRAC * comarca)) - en_casco)
         if cambio or self.semana % 26 == 0:
             self._recalcular_transporte()
 
