@@ -174,7 +174,8 @@
     if (!window.PARTIDA3D) window.RED_MAPA = RED;                 // la red del mapa queda guardada aparte
     window.PARTIDA3D = { mid: TER.mid, pid: TER.pid, casas: d.casas, servicios: d.servicios, pueblos: d.pueblos, semana: d.semana, nombre: d.nombre, anio: d.anio,
                          animales: d.animales, especies: d.especies, edificios: d.edificios || [], calles: d.calles || [],
-                         plazas: d.plazas || [], reses: d.reses || [], canales: d.canales || [], senderos: d.senderos || [] };
+                         plazas: d.plazas || [], reses: d.reses || [], canales: d.canales || [], senderos: d.senderos || [],
+                         obras: d.obras || [], bancos: d.bancos || [] };
     {                                                             // el uso del suelo, para el minimapa de primera persona
       const P3 = window.PARTIDA3D, im = new Image();
       im.onload = () => { if (window.PARTIDA3D === P3) P3.usoIm = im; };

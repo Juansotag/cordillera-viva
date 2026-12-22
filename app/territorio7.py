@@ -530,7 +530,11 @@ class Fase7:
                 ang = self._angulo_hacia(i, j, agua_nav)
             else:
                 ang = math.atan2(self.ny / 2 - i, self.nx / 2 - j)
-            out.append({"tipo": p.get("tipo", "parada"), "x": p["x"], "y": p["y"], "ang": round(ang, 3), "nombre": p["nombre"]})
+            x, y = p["x"], p["y"]
+            if not str(p.get("tipo", "")).startswith("puerto"):
+                # el edificio va a un lado de la puerta (en la puerta misma empiezan las vías)
+                x, y = x - math.sin(ang) * 0.018, y + math.cos(ang) * 0.018
+            out.append({"tipo": p.get("tipo", "parada"), "x": x, "y": y, "ang": round(ang, 3), "nombre": p["nombre"]})
         if getattr(self, "muelle", None):
             mi = int(self.muelle["y"] * 1000 / self.dx)
             mj = int(self.muelle["x"] * 1000 / self.dx)

@@ -6372,7 +6372,16 @@ function geometriaCasas() {
     caja(M, NEGRO, a - L * 0.05, a + L * 0.05, b - 0.4, b + 0.4, 3.0, tipo === "barco" ? 7.5 : 6.0);   // chimenea
   };
   function obra(o, id) {
-    const M = marco(o.x, o.y, o.ang || 0), r = q_ => h01(id + 311, q_);
+    // el ángulo viene en el plano del mapa (y hacia el norte); en el mundo 3D el norte es -Z: se invierte
+    const M0 = marco(o.x, o.y, -(o.ang || 0)), r = q_ => h01(id + 311, q_), h0 = alturaEn(o.x, o.y);
+    // cada vértice sigue el terreno (en una ladera los rieles y los montones no quedan flotando); en los puertos y
+    // muelles solo la parte en tierra (a < 0): el tablero sobre el agua va plano
+    const agua_ = String(o.tipo).startsWith("puerto") || o.tipo === "muelle";
+    const M = (a, b, h) => {
+      if (agua_ && a >= 0) return M0(a, b, h);
+      const P = M0(a, b, 0), xy = kmDeMundo(P[0], P[2]), z = alturaEn(xy[0], xy[1]);
+      return M0(a, b, h + (Number.isFinite(z) ? z - h0 : 0));
+    };
     switch (o.tipo) {
       case "parada": {                                           // pesebrera abierta, fonda y abrevaderos
         for (const a of [-5, -1.7, 1.7, 5]) for (const b of [-3, 3]) caja(M, MADERA, a - 0.15, a + 0.15, b - 0.15, b + 0.15, -0.3, 3.0);
