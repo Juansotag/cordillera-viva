@@ -1081,11 +1081,11 @@ class Fase5:
             r = {k: v for k, v in vieja.items() if k not in ("xy_km", "perfil", "estructuras", "puentes_km", "alcantarillas_km")}
             fin = float(d[-1])
             r["estructuras"] = [dict(e, d0_km=round(e["d0_km"] + desplazar_km, 4), d1_km=round(e["d1_km"] + desplazar_km, 4))
-                                for e in vieja.get("estructuras", []) if e["d1_km"] + desplazar_km <= fin]
+                                for e in vieja.get("estructuras", []) if e["d1_km"] + desplazar_km <= fin and e["d0_km"] + desplazar_km >= -1e-6]
             r["puentes_km"] = [[round(a + desplazar_km, 4), round(b + desplazar_km, 4)] for a, b in vieja.get("puentes_km", [])
-                               if b + desplazar_km <= fin]
+                               if b + desplazar_km <= fin and a + desplazar_km >= -1e-6]
             r["alcantarillas_km"] = [[round(q[0] + desplazar_km, 4), round(q[1] + desplazar_km, 4)] + list(q[2:])
-                                     for q in vieja.get("alcantarillas_km", []) if q[1] + desplazar_km <= fin]
+                                     for q in vieja.get("alcantarillas_km", []) if q[1] + desplazar_km <= fin and q[0] + desplazar_km >= -1e-6]
             r["puentes"] = len(r["puentes_km"])
         else:
             r = {"metodo": "optima", "factible": True, "estructuras": [], "puentes_km": [], "alcantarillas_km": [], "puentes": 0,
@@ -1110,6 +1110,64 @@ class Fase5:
         r["puentes_km"] = [pk for pk in r.get("puentes_km", []) if (pk[0], pk[1]) not in auto]
         r["puentes"] = len(r["puentes_km"])
         return r
+
+    def _recortar_puntas_mojadas(self):
+        """Las trochas de antes que terminan dentro del agua que se ve, sin empalmar con otro camino ni llegar a un muelle
+        o puerto (a 80 m), se recortan hasta la orilla. Las vías de acceso, salidas y el tren no se tocan."""
+        dov, _ = self._orilla_vis()
+        try:
+            muelles = [(o["x"], o["y"]) for o in self.obras_vista() if o.get("tipo") in ("muelle", "puerto_rio", "puerto_mar")]
+        except Exception:
+            muelles = []
+        cambio = False
+        for k, t in list(self.trazados.items()):
+            r = t.get("ruta") or {}
+            xy = r.get("xy_km")
+            if (not xy or len(xy) < 3 or t.get("acceso") or t.get("tipo") in ("acceso", "salida")
+                    or (t.get("via") or {}).get("tipo_via") == "ferrocarril" or t.get("tren")):
+                continue
+            P = np.asarray(xy, float)
+            ii = np.clip((P[:, 1] * 1000 // self.dx).astype(int), 0, self.ny - 1)
+            jj = np.clip((P[:, 0] * 1000 // self.dx).astype(int), 0, self.nx - 1)
+            seco = dov[ii, jj] >= 3.0
+            if seco[0] and seco[-1]:
+                continue
+            unidas = self._puntas_unidas(t["xy"], k)
+            a, b = 0, len(P) - 1
+            for lado in (0, 1):
+                q = 0 if lado == 0 else len(P) - 1
+                if seco[q] or unidas[lado]:
+                    continue
+                if any(math.hypot(P[q, 0] - mx, P[q, 1] - my) < 0.08 for mx, my in muelles):
+                    continue
+                paso = 1 if lado == 0 else -1
+                while 0 <= q < len(P) and not seco[q]:
+                    q += paso
+                if lado == 0:
+                    a = q
+                else:
+                    b = q
+            if (a, b) == (0, len(P) - 1) or b - a < 3:
+                continue
+            nuevo = P[a:b + 1].tolist()
+            d0 = float(r["perfil"]["d_km"][a]) if r.get("perfil") else 0.0
+            ru = self._ruta_de_eje(nuevo, r, -d0)
+            self._puentes_en_agua(ru, float((t.get("via") or {}).get("ancho_m", 6.0)), self._puntas_unidas(nuevo, k))
+            paso_ = max(1, len(nuevo) // 400)
+            t["xy"] = [[round(x, 4), round(y, 4)] for x, y in nuevo[::paso_]] + ([[round(nuevo[-1][0], 4), round(nuevo[-1][1], 4)]] if (len(nuevo) - 1) % paso_ else [])
+            t["ruta"] = ru
+            t["aristas"], largo, subida = self._aristas_de(t["xy"])
+            t["largo_km"] = round(largo, 3)
+            t["pend"] = round(subida / max(largo * 1000, 1.0), 4)
+            cambio = True
+        if cambio:
+            self._red_cambio()
+            if hasattr(self, "_recalcular_transporte"):
+                try:
+                    self._recalcular_transporte()
+                except Exception:
+                    pass
+        return cambio
 
     def _puntas_unidas(self, xy, excluir=None):
         """¿Cada punta del eje [[x, y] km] empalma con otro camino (a 15 m o menos)? (inicio, fin)."""
@@ -1183,10 +1241,11 @@ class Fase5:
             pisa = [e for e in r.get("estructuras", []) if e.get("tipo") in ("puente", "viaducto")
                     and d0 < e["d1_km"] and d1 > e["d0_km"]]
             if pisa:
+                if any(e["d0_km"] <= d0 + 1e-4 and e["d1_km"] >= d1 - 1e-4 for e in pisa):
+                    continue                                      # uno solo ya lo cubre
+                # varios puentes con huecos sobre el agua, o uno corto: uno solo de orilla a orilla
                 lo = min([d0] + [e["d0_km"] for e in pisa])
                 hi = max([d1] + [e["d1_km"] for e in pisa])
-                if lo >= min(e["d0_km"] for e in pisa) - 1e-4 and hi <= max(e["d1_km"] for e in pisa) + 1e-4:
-                    continue                                      # ya lo cubre
                 a = int(np.searchsorted(d, lo - 1e-6))
                 b = min(n - 1, int(np.searchsorted(d, hi - 1e-6)))
                 d0, d1 = float(d[a]), float(d[b])

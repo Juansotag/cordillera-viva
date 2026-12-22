@@ -330,14 +330,15 @@ class Fase4:
                     if t_.get("xy") and len(t_["xy"]) >= 2 and not (ru_.get("perfil") or {}).get("z_terreno"):
                         t_["ruta"] = self._ruta_de_eje(t_["xy"], ru_ or None)
                 self.perfil_v = 1
-            if getattr(self, "puentes_agua_v", 0) < 2:   # caminos que cruzaban agua sin puente (perfil del terreno): se
+            if getattr(self, "puentes_agua_v", 0) < 3:   # caminos que cruzaban agua sin puente (perfil del terreno): se
                 for t_ in getattr(self, "trazados", {}).values():   # les pone su puente de orilla a orilla
                     ru_ = t_.get("ruta")
                     if ru_ and (ru_.get("perfil") or {}).get("z"):
                         self._quitar_puentes_auto(ru_)
                         self._puentes_en_agua(ru_, float((t_.get("via") or {}).get("ancho_m", 6.0)),
                                               self._puntas_unidas(t_["xy"]) if t_.get("xy") else (False, False))
-                self.puentes_agua_v = 2
+                self.puentes_agua_v = 3
+                self._recortar_puntas_mojadas()
                 if hasattr(self, "_red_cambio"):
                     self._red_cambio()
             if getattr(self, "acceso_v", 0) < 1:         # la puerta sin vía hacia afuera: se pide su camino de acceso
@@ -1130,6 +1131,19 @@ class Fase4:
                 dd = np.hypot(Q[:, 0:1] - x0 - t_ * dx_, Q[:, 1:2] - y0 - t_ * dy_)
                 cos = np.abs(T[:, 0:1] * dx_ + T[:, 1:2] * dy_) / np.sqrt(L2)
                 ok &= ~((dd < 22.0) & (cos > 0.85)).any(axis=1)
+            # la calle sigue de corrido: un hueco en seco de menos de 45 m entre dos tramos se rellena
+            seco_ok = ~self._moja(Q[:, 0], Q[:, 1], 1.0) & (np.hypot(Q[:, 0] - ox, Q[:, 1] - oy) < R_CASCO)
+            k = 0
+            while k < len(ok):
+                if ok[k]:
+                    k += 1
+                    continue
+                k1 = k
+                while k1 < len(ok) and not ok[k1]:
+                    k1 += 1
+                if 0 < k and k1 < len(ok) and (k1 - k) * 3.0 < 45 and seco_ok[k:k1].all():
+                    ok[k:k1] = True
+                k = k1
             k = 0
             while k < len(ok):
                 if not ok[k]:
@@ -1637,7 +1651,7 @@ class Fase4:
                     if not cerca.any():
                         continue
                     sc = s_[cerca]
-                    sel = (np.abs(s_[:, None] - sc[None, :]) <= 12.0).any(axis=1)
+                    sel = (s_ >= sc.min() - 12.0) & (s_ <= sc.max() + 12.0)     # de corrido, de punta a punta
                     # cada tramo seguido, como calle aparte
                     k0 = 0
                     while k0 < len(sel):
