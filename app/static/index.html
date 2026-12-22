@@ -1105,6 +1105,145 @@ dialog .acciones { justify-content: flex-end; }
       <h2 id="g-pob-delito">Delito</h2>
       <p>La desesperación empuja al delito: la probabilidad sube con el hambre, la pobreza, la desigualdad local y la falta de policía. Hay abigeato, robo y asesinato. El autor puede huir del territorio, ir a la cárcel por un tiempo (si hay policía) o ser linchado por los vecinos, lo que es más probable sin policía.</p>
 
+      <h2 id="g-eco-base">Economía a fondo: dinero, precios y fletes</h2>
+      <p class="entrada">Esta sección y las tres siguientes explican la economía y la infraestructura capa por capa, de lo más básico a lo más avanzado. Cada fórmula viene con un ejemplo en números.</p>
+      <h3>El reloj y la unidad de dinero</h3>
+      <p>La simulación avanza de a una semana. En cada semana pasan cosas en este orden: el clima de la semana (lluvia) y las amenazas (crecientes, derrumbes); los precios de afuera; los hogares trabajan, siembran, cosechan y deciden; los mercados (ventas y compras) y el consumo (comer). Una vez al mes se suman las llegadas de familias, la demografía, los pueblos, el tráfico y los caminos, el municipio y el tren. Una vez al año van el impuesto predial, la revisión de caminos abandonados y el crecimiento de los árboles.</p>
+      <p>La unidad de dinero es el peso de la partida ($), calibrado para que <b>un jornal</b> (un día de trabajo de un adulto) valga cerca de $1. Todos los precios se leen en jornales: un kilo de maíz a $0,22 equivale a poco más de una quinta parte de un día de trabajo.</p>
+      <h3>Los precios de afuera</h3>
+      <p>Cada bien tiene un precio base en la puerta: maíz $0,22/kg, café $0,75/kg, cacao $1,10/kg, una res $40. Ese precio se mueve cada semana un poco al azar, pero con memoria. Se lleva una desviación x, que empieza en 0:</p>
+      <div class="ecuacion">x nuevo = 0,992 · x anterior + ruido</div>
+      <p>El 0,992 hace que la desviación vuelva poco a poco a cero: un precio alto no se queda alto para siempre. El ruido es de 0,03 por semana para lo que se exporta y de 0,012 para lo importado; con precios «estables» se multiplica por 0,6 y con «volátiles» por 1,6. El precio de la semana es:</p>
+      <div class="ecuacion">precio = precio base · e<sup>x</sup></div>
+      <p><b>Ejemplo.</b> Si el café acumula x = 0,3, su precio es 0,75 · e<sup>0,3</sup> = 0,75 · 1,35 ≈ $1,01/kg.</p>
+      <p>Los bienes de exportación tienen además saltos raros, más o menos uno cada 18 años: bonanzas o desplomes de 30 a 60 %, con su noticia. La desviación nunca pasa de ±1,2, así que el precio queda entre un 30 % y un 330 % del precio base.</p>
+      <h3>El costo de mover un kilo</h3>
+      <p>Casi todo depende de cuánto cuesta llevar 1 kg desde una casa hasta un mercado o hasta la puerta. El mapa se divide en celdas gruesas de 250 m, y cruzar cada una por el monte cuesta, por km:</p>
+      <div class="ecuacion">k = 1 + 6 · pendiente + 1,6 · bosque + 3 · quebradas + 4 · roca</div>
+      <table>
+        <tr><td>1</td><td>El costo base de 1 km en plano limpio.</td></tr>
+        <tr><td>6 · pendiente</td><td>Con pendiente de 0,3 (30 %) suma 1,8.</td></tr>
+        <tr><td>1,6 · bosque</td><td>Monte cerrado completo suma 1,6.</td></tr>
+        <tr><td>3 · quebradas</td><td>Si hay que vadear agua, suma hasta 3.</td></tr>
+        <tr><td>4 · roca</td><td>Terreno rocoso.</td></tr>
+      </table>
+      <p><b>Ejemplo.</b> Una celda con pendiente de 30 % y toda en bosque tiene k = 1 + 1,8 + 1,6 = 4,4: cruzar 1 km cuesta lo mismo que 4,4 km en plano. Donde la celda es casi toda agua ancha, la carga va en canoa: k = 0,7, más el equivalente a 1 km por embarcar o desembarcar.</p>
+      <p>Cada camino abierto suma conexiones más baratas:</p>
+      <div class="ecuacion">costo de un tramo = largo · factor del nivel · (1 + 6 · pendiente del tramo)</div>
+      <table>
+        <tr><td>Monte</td><td>1 (referencia)</td></tr>
+        <tr><td>Trocha</td><td>0,55</td></tr>
+        <tr><td>Camino de herradura</td><td>0,35</td></tr>
+        <tr><td>Carreteable</td><td>0,18</td></tr>
+        <tr><td>Carretera</td><td>0,10</td></tr>
+        <tr><td>Tren</td><td>0,05</td></tr>
+      </table>
+      <p>Entre dos celdas vale siempre lo más barato, monte o camino. Con todo eso se arma un grafo y el algoritmo de Dijkstra da, para cada celda, la distancia equivalente más corta («km de plano») a cada mercado y a cada puerta. El flete es:</p>
+      <div class="ecuacion">costo por kg = km equivalentes · 0,003 $/kg·km</div>
+      <p><b>Ejemplo: una finca a 5 km de la puerta.</b> Por el monte (k = 4,4) son 5 · 4,4 = 22 km equivalentes, o $0,066 por kg. Por camino de herradura con pendiente de 8 % son 5 · 0,35 · 1,48 = 2,6 km equivalentes, o $0,0078 por kg: unas 8,5 veces menos. Con el flete por el monte, el café pierde 9 % de su precio en transporte, el maíz 30 % y la yuca 82 %. Por eso en zonas sin camino solo sale lo caro y liviano, y la yuca y el plátano se comen en la casa o se venden al vecino.</p>
+      <h3>Los precios locales: entre un piso y un techo</h3>
+      <p>Cada vereda o pueblo con mercado tiene su propio precio para cada comida, que no puede salirse de dos límites:</p>
+      <div class="ecuacion">piso = precio de afuera − flete a la puerta<br>techo = precio de afuera · 1,35 + flete a la puerta</div>
+      <p>El piso es lo que pagarían afuera descontando el flete; el techo, lo que cuesta traerlo, con el 35 % de margen del comerciante. <b>Ejemplo con maíz</b> y un mercado a $0,066/kg de la puerta: piso $0,154 y techo $0,363, una banda en la que el techo es 2,4 veces el piso. Si el mercado queda unido por herradura (flete de $0,008), la banda se cierra a $0,212 y $0,305: <b>los caminos estabilizan los precios</b>.</p>
+      <p>Dentro de la banda, el precio se mueve cada semana según la oferta S y la demanda D:</p>
+      <div class="ecuacion">precio nuevo = precio · e<sup>0,15 · (D − S) / (D + S)</sup></div>
+      <p>La fracción (D − S)/(D + S) va de −1 a +1. Si todos quieren comprar y nadie vende, el precio sube 16 % en la semana; si nadie compra, baja 14 %; si están parejos, no cambia. En el piso, lo que sobra se exporta; en el techo, lo que falta se importa. Los productos de exportación (café, cacao, tabaco, fique) no pasan por el mercado local: se venden en la puerta al precio de afuera menos el flete.</p>
+
+      <h2 id="g-eco-produccion">Economía a fondo: producir, trabajar y decidir</h2>
+      <h3>La aptitud de cada cultivo</h3>
+      <p>Cada cultivo tiene un rango de temperatura con forma de trapecio (T1, T2, T3, T4): aptitud 0 por debajo de T1 y por encima de T4, 1 entre T2 y T3, y en medio sube o baja en línea recta. El café tiene (15, 18, 22, 25): a 20 °C da 1, a 16,5 °C da (16,5 − 15)/(18 − 15) = 0,5 y a 24 °C da 0,33. La lluvia funciona igual con su propio trapecio, y la pendiente quita aptitud de la mitad del máximo del cultivo en adelante.</p>
+      <div class="ecuacion">aptitud = trapecio de temperatura · trapecio de lluvia · factor de pendiente</div>
+      <h3>La cosecha</h3>
+      <div class="ecuacion">kilos = rendimiento por ha · hectáreas · aptitud · fertilidad · clima · insumos · trabajo</div>
+      <table>
+        <tr><td>Rendimiento</td><td>Maíz 1.200 kg/ha, papa 8.000 kg/ha, café 600 kg/ha al año.</td></tr>
+        <tr><td>Fertilidad</td><td>De 0 a 1. Cada cosecha la gasta (papa 0,08, maíz 0,10) y el descanso la recupera un 13 % al año. Bajo 0,32 el lote entra en descanso.</td></tr>
+        <tr><td>Clima</td><td>Con r = lluvia real / esperada: 1 − 1,5 · (lo que r quede bajo 0,8) − 0,5 · (lo que r pase de 1,7). Con r = 0,6 vale 0,7. Nunca baja de 0,15.</td></tr>
+        <tr><td>Insumos</td><td>Semilla mejorada × 1,25; fertilizante × 1,15.</td></tr>
+        <tr><td>Trabajo</td><td>La fracción de los lotes que el hogar alcanzó a atender.</td></tr>
+      </table>
+      <h3>El trabajo y el jornal</h3>
+      <p>Cada adulto (15 a 59 años) pone 5,5 jornales a la semana y cada joven o viejo 2,5, por (0,4 + 0,6 · salud). Se quita un 25 % para la casa, y un 30 % más si las herramientas tienen más de 3 años. Los lotes piden jornales por ha / semanas del ciclo: 1 ha de maíz pide 55 jornales en 20 semanas, 2,75 por semana.</p>
+      <p>Quien tiene trabajo de sobra ofrece jornales (menos si tiene tierra, porque prefiere la suya) y quien no alcanza y tiene plata los demanda. La demanda se multiplica por 1,2/w (se contrata mientras un jornal rinda más de lo que cuesta, más con buenos precios de exportación) y la oferta por w/0,7, o por w/0,45 si el hogar pasa hambre. El jornal w se ajusta despacio:</p>
+      <div class="ecuacion">w nuevo = w · e<sup>0,04 · ln(D / S)</sup></div>
+      <p>Si la demanda es 20 % mayor que la oferta, el jornal sube 0,7 % en la semana, cerca de 45 % en un año sostenido. Siempre queda entre $0,3 y $4,5.</p>
+      <h3>Las decisiones de cada hogar</h3>
+      <p><b>Abrir tierra.</b> Una vez al mes el hogar compara las raciones que le darán sus lotes en un año con las que necesita (7 por persona a la semana). Si no llega al 110 %, abre un lote de comida de 0,2 ha por persona (mínimo 0,5 ha); si ya tiene comida y le sobran más de 60 jornales al año, abre uno de venta. Para eso le tienen que sobrar más de 25 jornales al año y no estar tumbando otro lote.</p>
+      <p><b>Qué sembrar y dónde.</b> Toma unas 25 celdas libres cerca de la casa y para cada cultivo calcula el valor por jornal:</p>
+      <div class="ecuacion">valor = aptitud · kilos por año · precio neto / jornales por año</div>
+      <p>El precio neto es el del mercado local menos el flete para la comida, o el de la puerta menos el flete para la exportación. Se restan 0,02 por cada árbol grande que haya que tumbar y un poco por la distancia, y se suma un pequeño ruido al azar. <b>Ejemplo</b> con aptitud 1 y flete de $0,066: el café, perenne y con 3 años hasta producir, cuenta 600 · (1 − 3/8) = 375 kg al año y vale 375 · 0,684 / 150 = 1,71 $/jornal; el tabaco, con dos ciclos al año, vale 2.600 · 0,484 / 480 = 2,62 $/jornal. En la práctica sus temperaturas son distintas: en tierra templada gana el café y en tierra caliente el tabaco o el cacao. En los lotes de comida se valora más comer lo propio que comprarlo.</p>
+      <p><b>Ganado.</b> Un hogar compra reses si tiene más de 3 veces el precio de una res (unos $162, porque cuesta $40 · 1,35), cultiva al menos media hectárea y lleva más de un año. El hato crece 22 % al año; lo que no cabe en el potrero (1 res por ha) se vende en pie, al precio de la res menos el flete de 60 kg. El 30 % de las vacas da 2,5 litros de leche al día.</p>
+      <p><b>Semilla y fertilizante: contagio.</b> La probabilidad mensual de usar semilla mejorada es 0,003 + 0,025 · (fracción de vecinos del mismo mercado que la usan). Al principio casi nadie la adopta, y cuando la mitad la usa la probabilidad es unas 5 veces mayor: una curva de difusión en S.</p>
+      <p><b>Arriería.</b> Hacen falta tantas recuas como carga al año / 40.000 kg. Un hogar compra dos mulas si tiene plata, faltan recuas y lo que cobraría (el 70 % de todo el flete del territorio, repartido entre los arrieros) supera 1,5 veces lo que ganaría jornaleando 45 días. Si sobran recuas (más de 1,3 veces las necesarias), algunos dejan el oficio.</p>
+      <p><b>Mudarse al pueblo.</b> Los sin finca y los arrieros se mudan al casco con facilidad. Los que tienen finca, con 4 % de probabilidad al mes, si el casco tiene menos del 25 % de las familias de su zona y la finca queda a menos de 3 km.</p>
+      <h3>Comer, estar bien, llegar e irse</h3>
+      <p>Si un hogar cubre menos del 85 % de su comida, la salud de cada miembro baja, más rápido entre más grave sea la falta. El bienestar cambia despacio:</p>
+      <div class="ecuacion">bienestar nuevo = 0,94 · bienestar anterior + 0,06 · situación de la semana</div>
+      <p>La situación de la semana pesa 75 % la comida y 25 % el ahorro, con algo de ingreso. Si el bienestar pasa más de 26 semanas bajo 0,42, cada semana hay 15 % de probabilidad de que la familia se vaya.</p>
+      <p>Cada mes llegan familias en dos grupos al azar (Poisson): un goteo de 0,6 al mes en promedio, que baja si queda poca tierra o si a los que ya están les va mal, y un extra de hasta 2,5 · 1,5 al mes que solo llega si el bienestar medio pasa de 0,55 y queda más del 60 % de la tierra libre. Ese segundo término produce las olas de colonización y los techos de población.</p>
+      <p>Una familia nueva se instala donde el atractivo es mayor:</p>
+      <div class="ecuacion">atractivo = mejor valor por jornal · √(fracción libre) · vecinos · apiñamiento</div>
+      <p>El valor por jornal ya descuenta el flete a la puerta, así que un camino nuevo sube el atractivo de toda la franja que atraviesa. Vecinos vale 1 + 0,15 por cada casa cercana, hasta 6; apiñamiento vale 1/(1 + 0,03 · casas²). Donde hubo crecientes o derrumbes, el atractivo baja.</p>
+
+      <h2 id="g-eco-infra">Infraestructura a fondo: de sendero a tren</h2>
+      <table>
+        <tr><td>Sendero</td><td>Cada casa, siempre, hasta el camino más cercano.</td></tr>
+        <tr><td>Trocha</td><td>Los vecinos, a punta de convite, cuando el tráfico lo pide.</td></tr>
+        <tr><td>Herradura, carreteable, carretera</td><td>El municipio, cuando el tráfico justifica el gasto.</td></tr>
+        <tr><td>Vía de acceso y tren</td><td>La Nación, con reglas propias.</td></tr>
+      </table>
+      <h3>Senderos</h3>
+      <p>Cada casa traza su sendero por el camino de menor costo en una malla fina de 20 m, hasta el camino más cercano o hasta el sendero de un vecino si le sale mejor. Un sendero cuesta un 80 % de lo que cuesta el monte. Sin camino a menos de 1,5 km, la casa sale por el monte.</p>
+      <h3>Trochas: las líneas de deseo</h3>
+      <p>Cada mes el modelo simula el viaje de toda la carga, cada envío por su ruta más barata, y cada conexión acumula toneladas por año. Se pide una trocha cuando un pueblo queda a más de 300 m de cualquier camino (primero los más grandes) o cuando hay una <b>línea de deseo</b>: 30 t/año o más cruzando el monte por la misma franja. Las conexiones fuertes que se tocan forman un solo corredor, y la trocha arranca en su punto más lejano del mercado, donde están las casas.</p>
+      <p>El trazador busca la ruta de menor costo con:</p>
+      <div class="ecuacion">costo por metro = 1 + (pendiente / 6 %)<sup>2</sup></div>
+      <p>A 6 % cada metro cuesta el doble que en plano, y a 12 % cinco veces. Una trocha no pasa de 25 %. Puentes, túneles y viaductos tienen su propio costo, y las celdas que ya tienen camino cuestan solo 0,25: por eso la trocha nueva prefiere montarse sobre un camino existente antes que correr en paralelo. Después, la trocha se corta donde pasa a menos de 40 m de otro camino y ahí empalma; no se mete en agua ancha de más de 60 m; y si da una vuelta enorme (más de 3 veces la distancia recta o más de 1,5 km extra) nadie la abre, y esa zona espera un año antes de volver a pedir.</p>
+      <p>La trocha queda en obra con un trabajo total de:</p>
+      <div class="ecuacion">jornales = 40 · km · (1 + 4 · pendiente)</div>
+      <p>Cada familia que la usa pone 1,5 jornales a la semana, que salen de su tiempo de trabajo: el convite le compite a la finca. <b>Ejemplo.</b> Una trocha de 2 km con 20 % de pendiente necesita 40 · 2 · 1,8 = 144 jornales; con 10 familias se avanzan 10 · 1,5 · 52/12 = 65 al mes y queda abierta en el tercer mes. Si en 2 años nadie trabaja en ella, se abandona.</p>
+      <h3>El tráfico de cada camino</h3>
+      <div class="ecuacion">tráfico nuevo = 0,8 · tráfico anterior + 0,2 · lo de este mes</div>
+      <p>Son toneladas al año, ponderadas por el largo de cada tramo. La memoria evita que un mes raro cambie de golpe lo que decide el municipio.</p>
+      <h3>El municipio: impuestos, gastos y obras</h3>
+      <p>El municipio nace cuando la población llega a 800 personas; su cabecera es el asentamiento más grande de ese momento. Recauda un 3 % de cada venta (1 % cuando ya ahorró más de 3 años de gastos) y un predial de $0,15 por hectárea al año.</p>
+      <table>
+        <tr><td>Escuela</td><td>$100 construir, $50 al año</td></tr>
+        <tr><td>Puesto de salud</td><td>$150, $100 al año</td></tr>
+        <tr><td>Alcaldía</td><td>$250, $30 al año</td></tr>
+        <tr><td>Estación de policía</td><td>$200, $60 al año</td></tr>
+        <tr><td>Hospital (desde 3.000 personas)</td><td>$900, $400 al año</td></tr>
+      </table>
+      <p>El costo anual de los servicios se multiplica por (1 + población/1.000). Mantener los caminos cuesta por km y año $10 la herradura, $60 el carreteable y $250 la carretera; las trochas las mantienen los vecinos y la vía de acceso la Nación. El orden del gasto es: pagar lo que existe; construir lo que falta (primero alcaldía, policía y cárcel en la cabecera, después escuelas, puestos de salud e inspecciones del pueblo más grande al más pequeño, dejando $80 de colchón); jarillones y reserva forestal; y caminos, solo si el tesoro pasa de $300, gastando todo menos $200.</p>
+      <p>Un camino es candidato a mejora si su tráfico pasa el umbral del nivel siguiente (la mitad si el tesoro pasa de $5.000):</p>
+      <table>
+        <tr><td>Herradura</td><td>90 t/año, $120 por km</td></tr>
+        <tr><td>Carreteable</td><td>350 t/año, $900 por km</td></tr>
+        <tr><td>Carretera</td><td>1.500 t/año, $5.000 por km</td></tr>
+      </table>
+      <div class="ecuacion">costo de la mejora = costo por km · largo · (1 + 2 · pendiente media)</div>
+      <p>Los candidatos se ordenan por toneladas por peso gastado (tráfico / costo) y se mejoran en ese orden mientras alcance la plata. El camino mejorado se vuelve a trazar con las reglas de su nivel (herradura hasta 18 %, carreteable hasta 14 %, curvas más amplias), así que puede tomar otra ruta: si va casi por el mismo sitio (a menos de 150 m) el viejo se borra; si no, queda de atajo con nivel de trocha.</p>
+      <p><b>¿La regla tiene sentido económico?</b> Una trocha de 3 km con 15 % de pendiente y 100 t/año que pasa a herradura cuesta 120 · 3 · 1,3 = $468, más $30 al año de mantenimiento. A los usuarios les ahorra 100.000 kg · 3 km · (0,55 − 0,35) · (1 + 6 · 0,15) · 0,003 ≈ $342 al año: la obra se paga en cerca de un año y medio. Como el ahorro crece con el tráfico y el costo con los kilómetros, ordenar por tráfico / costo es casi lo mismo que ordenar por retorno de la inversión.</p>
+      <p>Si el tráfico de un camino pasa 3 años seguidos bajo el 20 % del umbral de su nivel, baja un nivel; si ya es trocha, se la come el monte, salvo que lleve a un pueblo vivo. Las crecientes y los derrumbes cortan los caminos unas semanas, y repararlos cuesta por km $60 la herradura, $300 el carreteable y $1.200 la carretera.</p>
+      <h3>La Nación</h3>
+      <p><b>Vía de acceso</b>: desde el primer día une la puerta con el borde del mapa (o con la costa y un muelle en las islas); herradura para una parada de mulas y ferrocarril para una estación, y no se deteriora. <b>Segunda puerta</b>: si el municipio tiene más de $600 y un pueblo grande tiene un costo a la puerta de más de 1,8 veces el típico, paga $500 y se abre una parada de mulas en el borde más cercano a ese pueblo. <b>Tren</b>: con dos puertas y más de 2.000 t/año de carga durante 24 meses seguidos, la Nación tiende la línea entre ellas por la ruta más barata; los pueblos a menos de 800 m quedan con estación.</p>
+
+      <h2 id="g-eco-ciclos">Economía a fondo: los ciclos que se refuerzan</h2>
+      <p>Lo interesante no está en cada regla por separado sino en cómo se encadenan.</p>
+      <ul>
+        <li><b>El camino trae gente y la gente mejora el camino.</b> Se abre una trocha, baja el flete en la franja, sube el valor por jornal y el atractivo, llegan familias, hay más carga, más tráfico y más impuesto, y el municipio sube el camino a herradura. El ciclo se refuerza solo: la población se concentra en corredores, como en la colonización antioqueña.</li>
+        <li><b>Los precios se cierran.</b> Con caminos, la banda entre piso y techo se angosta, los precios locales quedan cerca de los de afuera, producir comida para vender deja de ser buen negocio y la especialización se mueve hacia la exportación.</li>
+        <li><b>El freno de la tierra.</b> La frontera se agota y el extra de llegadas cae como (frontera / 0,6)<sup>1,5</sup>. Los recién llegados se vuelven jornaleros, baja el jornal, baja el bienestar y empiezan las salidas. Este freno y el primer ciclo explican la población que sube, toca un techo y oscila.</li>
+        <li><b>El freno fiscal.</b> Cada km mejorado suma mantenimiento todos los años, así que un municipio que mejoró mucho puede quedarse sin plata para mejorar más; y cuando el tráfico cae, los caminos bajan de nivel solos. La red se ajusta al tamaño de la economía que la sostiene.</li>
+      </ul>
+      <h3>Lo que el modelo simplifica</h3>
+      <ul>
+        <li>El municipio no mira hacia adelante: mejora con el tráfico de hoy, no con el que vendría después de la obra. Un camino que abriría una zona nueva no se hace hasta que alguien ya carga por el monte.</li>
+        <li>No hay crédito: todo se paga de contado.</li>
+        <li>La tarifa de flete es fija ($0,003 por kg y km equivalente): no sube cuando faltan arrieros ni baja con la competencia.</li>
+        <li>El precio de afuera no depende de lo que produzca el territorio, que es pequeño frente al mercado externo.</li>
+      </ul>
+
       <h2 id="g-pob-leer">Cómo leer los resultados</h2>
       <p>Algunos patrones aparecen una y otra vez, y tienen explicación en las reglas de arriba:</p>
       <ul>
