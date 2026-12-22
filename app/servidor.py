@@ -2205,6 +2205,7 @@ def _cargar_corredor(mid, pid):
     p._migrar_fase8()                                # bancos y prestamistas (fase 8)
     p._migrar_fase7()                                # salidas, navegación y colonización desde la puerta (fase 7)
     p._migrar_fase10()                               # la sociedad: escuela, puestos, gobierno, tiendas (fase 10)
+    p._planes_al_dia()                               # planos de pueblo de una versión anterior: se rehacen ya
     c = territorio.Corredor(p, carpeta)
     with _CANDADO_P:
         PARTIDAS.setdefault((mid, pid), c)

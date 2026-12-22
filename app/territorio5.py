@@ -83,7 +83,7 @@ class Fase5:
              "pend": round(subida / max(largo * 1000, 1.0), 4), "aristas": aristas, "trafico": 0.0, "bajo": 0, "cortado": -1,
              "estado": estado, "via": VIA_DE_NIVEL[max(1, min(4, int(nivel)))]}
         if ruta:
-            t["ruta"] = ruta
+            t["ruta"] = (self._puentes_en_agua(ruta, float(t["via"].get("ancho_m", 6.0))) if ruta.get("perfil") else ruta)
         return t
 
     def _aristas_de(self, xy):
@@ -1051,7 +1051,7 @@ class Fase5:
         self._red_cambio(xy)
         self._recalcular_transporte()
 
-    def _ruta_de_eje(self, xy, vieja=None, desplazar_km=0.0):
+    def _ruta_de_eje(self, xy, vieja=None, desplazar_km=0.0, ancho_m=None):
         """Ruta con perfil para un eje recortado, soldado o sin trazador (la que dibuja la vista 3D y el minimapa): la
         rasante sigue el terreno, salvo donde sirve la de la ruta del trazador ('vieja', medida desde el mismo origen
         corrido 'desplazar_km'), y conserva sus puentes y obras dentro del largo nuevo."""
@@ -1094,6 +1094,93 @@ class Fase5:
                   "bajada_m": round(float(-dz[dz < 0].sum()), 2)})
         if r.get("puentes_v") is None:
             r.pop("puentes_v", None)
+        if ancho_m is not None:
+            self._puentes_en_agua(r, ancho_m)
+        return r
+
+    def _puentes_en_agua(self, r, ancho_m=6.0):
+        """Donde el eje pasa sobre agua (río, lago o mar) sin puente, viaducto ni túnel del trazador, le pone un puente:
+        de la última celda seca antes del agua a la primera después, con el tablero recto entre las dos orillas y al
+        menos el gálibo sobre el lecho, según la vía: un sendero o un camino de herradura (menos de 3 m de ancho) pasa
+        bajito, a 2 m o más (y 5 cm por metro de ancho del agua); un camino rural, a 3 m o más (y 6 cm por metro); una
+        carretera, a 3,5 m o más (y 8 cm por metro). Un lago cuenta como agua de 40 m de ancho. Si el
+        tablero queda más alto que la orilla, los accesos suben en terraplén con a lo sumo 10 % de pendiente. Un tramo
+        mojado en la punta misma del eje (un muelle, la puerta en el agua) no lleva puente. Cambia r en su lugar."""
+        xy, pf = r.get("xy_km"), r.get("perfil") or {}
+        d, z = pf.get("d_km"), pf.get("z")
+        if not xy or not d or not z or len(xy) != len(d) or len(d) < 3:
+            return r
+        P = np.asarray(xy, float) * 1000.0
+        d = np.asarray(d, float)
+        z = np.asarray(z, float)
+        zt = np.asarray(pf.get("z_terreno") or z, float)
+        n = len(P)
+        # cada punto y el punto medio del tramo que sigue (un hilo de una celda en diagonal no se escapa)
+        M = (P[:-1] + P[1:]) / 2
+
+        def moja(Q):
+            jj = np.clip((Q[:, 0] / self.dx).astype(int), 0, self.nx - 1)
+            ii = np.clip((Q[:, 1] / self.dx).astype(int), 0, self.ny - 1)
+            return np.asarray(self.agua, bool)[ii, jj], ii, jj
+        wp, ip, jp = moja(P)
+        wm, _, _ = moja(M)
+        w = wp.copy()
+        w[:-1] |= wm
+        w[1:] |= wm
+        if not w.any():
+            return r
+        obras = [(e["d0_km"], e["d1_km"]) for e in r.get("estructuras", []) if e.get("tipo") in ("puente", "viaducto", "tunel")]
+        lago = np.asarray(getattr(self, "lago", np.zeros(self.agua.shape, bool)), bool)
+        rio = np.asarray(self.strahler) > 0
+        ancho = np.asarray(getattr(self, "ancho_rio", np.zeros(self.agua.shape)), np.float32)
+        nuevos = []
+        q = 0
+        while q < n:
+            if not w[q]:
+                q += 1
+                continue
+            q1 = q
+            while q1 + 1 < n and w[q1 + 1]:
+                q1 += 1
+            a, b = q - 1, q1 + 1                                  # las orillas secas
+            q = q1 + 1
+            if a < 0 or b >= n:
+                continue                                          # la punta del eje está en el agua
+            d0, d1 = float(d[a]), float(d[b])
+            if any(d0 < ob1 and d1 > ob0 for ob0, ob1 in obras):
+                continue                                          # ya hay obra del trazador
+            sel = slice(a + 1, b)
+            en_lago = lago[ip[sel], jp[sel]] | ~rio[ip[sel], jp[sel]]
+            W = 40.0 if en_lago.any() else float(max(ancho[ip[sel], jp[sel]].max(), self.dx / 2))
+            Wc = min(W, 125.0)
+            gal = (max(2.0, 1.5 + 0.05 * Wc) if ancho_m < 3.0 else max(3.0, 2.0 + 0.06 * Wc) if ancho_m < 7.0
+                   else max(3.5, 3.0 + 0.08 * Wc))
+            tope = float(zt[sel].min()) + gal
+            L = max(d1 - d0, 1e-6)
+            lin = z[a] + (z[b] - z[a]) * (d[a:b + 1] - d0) / L
+            tab = np.maximum(lin, tope)
+            z[a:b + 1] = tab
+            for k, dirn in ((a, -1), (b, 1)):                     # accesos en terraplén: a lo sumo 10 %
+                k2 = k + dirn
+                while 0 <= k2 < n:
+                    sube = z[k] - 0.10 * abs(d[k2] - d[k]) * 1000.0
+                    if z[k2] >= sube:
+                        break
+                    z[k2] = sube
+                    k2 += dirn
+            nuevos.append((round(d0, 4), round(d1, 4)))
+        if not nuevos:
+            return r
+        r.setdefault("estructuras", [])
+        r["estructuras"] = sorted(r["estructuras"] + [{"tipo": "puente", "d0_km": a_, "d1_km": b_} for a_, b_ in nuevos],
+                                  key=lambda e: e["d0_km"])
+        r["puentes_km"] = sorted((r.get("puentes_km") or []) + [[a_, b_] for a_, b_ in nuevos])
+        r["puentes"] = len(r["puentes_km"])
+        pf["z"] = np.round(z, 2).tolist()
+        r["perfil"] = pf
+        dz = np.diff(z)
+        r["subida_m"] = round(float(dz[dz > 0].sum()), 2)
+        r["bajada_m"] = round(float(-dz[dz < 0].sum()), 2)
         return r
 
     def _soldar_puntas(self, tid):
@@ -1149,7 +1236,8 @@ class Fase5:
             v["aristas"], largo, subida = self._aristas_de(v["xy"])
             v["largo_km"] = round(largo, 3)
             v["pend"] = round(subida / max(largo * 1000, 1.0), 4)
-            v["ruta"] = self._ruta_de_eje(v["xy"], v.get("ruta"), corrido.get(k, 0.0))
+            v["ruta"] = self._ruta_de_eje(v["xy"], v.get("ruta"), corrido.get(k, 0.0),
+                                          float((v.get("via") or {}).get("ancho_m", 6.0)))
             abierto |= v.get("estado", "abierto") == "abierto"
         if abierto:
             self._red_cambio()

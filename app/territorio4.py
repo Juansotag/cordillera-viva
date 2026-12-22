@@ -32,7 +32,7 @@ URBANO = -3                                   # lote_de de calles, plaza y lotes
 MANZANA, CALLE, FRENTE, FONDO, ESQUINA = 56.0, 9.0, 8.0, 6.5, 9.0       # m (lotes de 8 m de frente: casco apretado)
 PASO = MANZANA + CALLE
 R_CASCO = 420.0                               # m: hasta dónde llega el casco de un pueblo
-PLAN_V = 14                                    # versión del trazado de los planos (al cambiar, se rehacen)
+PLAN_V = 15                                    # versión del trazado de los planos (al cambiar, se rehacen)
 NB = 4                                        # manzanas a cada lado de la plaza
 
 # nombre: (T mínima, T máxima, invasividad por año, alcance de la semilla en m)
@@ -55,6 +55,9 @@ EDIFICIOS = {"templo": ((0, 1), 0, 3), "alcaldia": ((1, 0), 2, 2), "policia": ((
 NUCLEO = 2                                    # anillos de manzanas del damero fundacional (siempre)
 ENSANCHE = 4                                  # anillos del damero en terreno plano (pendiente < 12 %)
 CALLE_LADERA, CALLEJON = 7.0, 4.0             # anchos [m] de las calles de ladera y de los callejones que las unen
+CALLE_ORILLA, D_ORILLA = 8.0, 9.0              # la calle de la orilla: ancho [m] y distancia de su eje a la orilla [m]
+PEND_BARRANCO = 1.0                            # una pendiente de más de esto (45°) es barranco: el damero no la cruza
+PUENTE_CALLE_MAX = 30.0                        # una calle del damero cruza agua de hasta este largo con un puentecito [m]
 TIPO_LOTE = {"damero": 0, "real": 1, "ladera": 2}
 # otros sitios para un edificio si el suyo queda en el agua o en una ladera: los lados que miran a la plaza y luego las
 # manzanas vecinas (manzana, lado, lotes); y el fondo [m] que ocupa cada uno desde la calle
@@ -325,7 +328,15 @@ class Fase4:
                     if t_.get("xy") and len(t_["xy"]) >= 2 and not (ru_.get("perfil") or {}).get("z_terreno"):
                         t_["ruta"] = self._ruta_de_eje(t_["xy"], ru_ or None)
                 self.perfil_v = 1
-            if getattr(self, "acceso_v", 0) < 1:          # la puerta sin vía hacia afuera: se pide su camino de acceso
+            if getattr(self, "puentes_agua_v", 0) < 1:   # caminos que cruzaban agua sin puente (perfil del terreno): se
+                for t_ in getattr(self, "trazados", {}).values():   # les pone su puente de orilla a orilla
+                    ru_ = t_.get("ruta")
+                    if ru_ and (ru_.get("perfil") or {}).get("z"):
+                        self._puentes_en_agua(ru_, float((t_.get("via") or {}).get("ancho_m", 6.0)))
+                self.puentes_agua_v = 1
+                if hasattr(self, "_red_cambio"):
+                    self._red_cambio()
+            if getattr(self, "acceso_v", 0) < 1:         # la puerta sin vía hacia afuera: se pide su camino de acceso
                 self._pedir_acceso()
                 self.acceso_v = 1
         if getattr(self, "lotes_v", 1) < 3:              # las fincas viejas (rombos) se rehacen con la forma nueva
@@ -772,6 +783,10 @@ class Fase4:
                 if anillo > NUCLEO and not enplano((u0 + u1) / 2, (v0 + v1) / 2):
                     continue                                       # en la ladera el damero no sigue
                 manzanas[(bk, bm)] = (u0, u1, v0, v1)
+        # el damero no salta el agua ancha ni los barrancos: solo quedan las manzanas del lado de la plaza
+        FB = self._campo_borde(ox, oy)
+        Fen = lambda xs, ys: self._borde_en(FB, xs, ys, "F")
+        manzanas = self._manzanas_de_este_lado(FB, manzanas, P_, *P_(0.0, PASO / 2))
         for (bk, bm), (u0, u1, v0, v1) in manzanas.items():
             if (bk, bm) == (0, 0):
                 continue
@@ -796,8 +811,13 @@ class Fase4:
                                          (("v", round(u1 + h_, 1), round(v0, 1)), (u1 + h_, v0 - h_, u1 + h_, v1 + h_))):
                 if key not in vistas:
                     vistas[key] = len(calles)
-                    calles.append({"pts": [P_(a0, b0), P_(a1, b1)], "ancho": CALLE, "tipo": "damero", "bloques": set()})
+                    eje = ("h", b0, a0, a1) if key[0] == "h" else ("v", a0, b0, b1)
+                    calles.append({"pts": [P_(a0, b0), P_(a1, b1)], "ancho": CALLE, "tipo": "damero", "bloques": set(),
+                                   "eje": eje})
                 calles[vistas[key]]["bloques"].add((bk, bm))
+        # cada calle del damero llega hasta la calle de la orilla (no entra al agua ni baja el barranco); solo cruza una
+        # quebrada angosta, con su puentecito
+        calles = self._recortar_damero(FB, calles, P_)
         nucleo_uv = (min(m[0] for m in manzanas.values()) - CALLE, max(m[1] for m in manzanas.values()) + CALLE,
                      min(m[2] for m in manzanas.values()) - CALLE, max(m[3] for m in manzanas.values()) + CALLE)
         def en_damero(x, y, solo_nucleo=False):
@@ -840,6 +860,17 @@ class Fase4:
                     L.append((x + nx_ * sd * off, y + ny_ * sd * off, -nx_ * sd, -ny_ * sd, 99, 99, 9, 0, 2, 16.0, ci, d0 - 10))
         for pts, origen in self._callejones(lad, calles):
             calles.append({"pts": pts, "ancho": CALLEJON, "tipo": "callejon", "bloques": set(), "de": origen})
+        # 4. la calle de la orilla: sigue el río (o el borde del barranco) donde este corta el damero, con casas del
+        #    lado de tierra mirando al agua
+        for pts in self._calles_de_orilla(FB, ox, oy, manzanas, P_, ux, uy, vx, vy, calles):
+            ci = len(calles)
+            calles.append({"pts": pts, "ancho": CALLE_ORILLA, "tipo": "orilla", "bloques": set()})
+            for x, y, tx, ty in self._remuestrear(np.asarray(pts, float), FRENTE):
+                nx_, ny_ = -ty, tx
+                sd = 1.0 if Fen([x + nx_ * 10], [y + ny_ * 10])[0] >= Fen([x - nx_ * 10], [y - ny_ * 10])[0] else -1.0
+                off = CALLE_ORILLA / 2 + FONDO
+                L.append((x + nx_ * sd * off, y + ny_ * sd * off, -nx_ * sd, -ny_ * sd, 99, 99, 9, 0, 2, 16.0, ci,
+                          math.hypot(x - ox, y - oy) + 40))             # después del damero de su misma distancia
         A = np.array(L, float)
         # (u, v) locales de los lotes del damero -> mapa; los demás ya vienen en metros del mapa
         dam = A[:, 8] == 0
@@ -847,8 +878,10 @@ class Fase4:
         y = np.where(dam, oy + A[:, 0] * uy + A[:, 1] * vy, A[:, 1])
         fx = np.where(dam, A[:, 2] * ux + A[:, 3] * vx, A[:, 2])
         fy = np.where(dam, A[:, 2] * uy + A[:, 3] * vy, A[:, 3])
-        # se descartan los lotes que caen sobre otra calle o encima de un lote mejor
+        # se descartan los lotes que caen sobre otra calle o encima de un lote mejor, y los del damero cuya calle quedó
+        # entre la calle de la orilla y el agua (esa calle no existe)
         keep = self._depurar_lotes(x, y, fx, fy, A[:, 10].astype(int), A[:, 11], calles)
+        keep &= ~(dam & (Fen(x + fx * (FONDO + CALLE / 2), y + fy * (FONDO + CALLE / 2)) < D_ORILLA - 0.5))
         A, x, y, fx, fy = A[keep], x[keep], y[keep], fx[keep], fy[keep]
         dentro = (x >= 0) & (y >= 0) & (x < self.nx * self.dx) & (y < self.ny * self.dx)
         celda = np.where(dentro, (np.clip(y // self.dx, 0, self.ny - 1) * self.nx + np.clip(x // self.dx, 0, self.nx - 1)), -1).astype(np.int64)
@@ -889,6 +922,196 @@ class Fase4:
                     break
         self._lotes_vs_vias(pl)
         return pl
+
+    def _campo_borde(self, ox, oy):
+        """Alrededor del pueblo: F, la distancia [m] a la orilla real de cualquier agua o al borde de un barranco
+        (pendiente de más de PEND_BARRANCO), suavizada; y G, lo mismo pero solo con el agua que no se vadea (lagos, mar
+        y ríos anchos) y los barrancos: lo que el damero no salta."""
+        from scipy.ndimage import distance_transform_edt, gaussian_filter
+        r = int((R_CASCO + 150) // self.dx)
+        ci, cj = int(oy // self.dx), int(ox // self.dx)
+        i0, i1, j0, j1 = max(0, ci - r), min(self.ny, ci + r + 1), max(0, cj - r), min(self.nx, cj + r + 1)
+        win = (slice(i0, i1), slice(j0, j1))
+        o = getattr(self, "dist_orilla", None)
+        do = (np.asarray(o, np.float32)[win] if o is not None else self.dist_agua[win] - self.dx / 2).astype(np.float64)
+        barr = np.asarray(self.pend, np.float32)[win] > PEND_BARRANCO
+        db = distance_transform_edt(~barr) * self.dx - self.dx / 2 if barr.any() else np.full(barr.shape, 1e4)
+        ancha = self._agua_ancha()[win] if hasattr(self, "_agua_ancha") else np.asarray(self.agua, bool)[win]
+        if ancha.any():
+            semi = np.maximum(self.dx / 2, np.asarray(getattr(self, "ancho_rio", np.zeros(self.agua.shape)), np.float32)[win] / 2)
+            d_, (ii, jj) = distance_transform_edt(~ancha, return_indices=True)
+            dg = d_ * self.dx - semi[ii, jj]
+        else:
+            dg = np.full(ancha.shape, 1e4)
+        F = gaussian_filter(np.minimum(do, db), 1.0)
+        G = np.minimum(dg, db)
+        return {"F": F, "G": G, "i0": i0, "j0": j0}
+
+    def _borde_en(self, FB, xs, ys, cual="F"):
+        """F o G del campo del borde en los puntos (xs, ys) [m] (interpolado; fuera de la ventana, el valor del borde)."""
+        from scipy.ndimage import map_coordinates
+        xs, ys = np.atleast_1d(np.asarray(xs, float)), np.atleast_1d(np.asarray(ys, float))
+        fi = ys / self.dx - 0.5 - FB["i0"]
+        fj = xs / self.dx - 0.5 - FB["j0"]
+        v = map_coordinates(FB[cual], np.vstack([fi, fj]), order=1, mode="nearest")
+        fuera = (xs < 0) | (ys < 0) | (xs >= self.nx * self.dx) | (ys >= self.ny * self.dx)
+        return np.where(fuera, -1.0, v)
+
+    def _manzanas_de_este_lado(self, FB, manzanas, P_, px, py):
+        """Las manzanas que quedan del mismo lado que la plaza (px, py): la tierra a D_ORILLA o más del agua ancha y de
+        los barrancos, unida a la plaza. Una manzana se queda si al menos un cuarto de ella cae en esa tierra."""
+        from scipy.ndimage import label
+        firme = FB["G"] >= D_ORILLA
+        lab, n = label(firme)
+        if n == 0:
+            return manzanas
+        i = int(np.clip(py // self.dx - FB["i0"], 0, lab.shape[0] - 1))
+        j = int(np.clip(px // self.dx - FB["j0"], 0, lab.shape[1] - 1))
+        k = lab[i, j]
+        if k == 0:                                         # la plaza misma en la franja: la tierra firme más cercana
+            from scipy.ndimage import distance_transform_edt
+            _, (ii, jj) = distance_transform_edt(lab == 0, return_indices=True)
+            k = lab[ii[i, j], jj[i, j]]
+        mio = lab == k
+        out = {}
+        for key, (u0, u1, v0, v1) in manzanas.items():
+            if key == (0, 0):
+                out[key] = (u0, u1, v0, v1)
+                continue
+            U, V = np.meshgrid(np.linspace(u0, u1, 7), np.linspace(v0, v1, 7))
+            xs, ys = P_(U.ravel(), V.ravel())
+            ii = ((ys // self.dx) - FB["i0"]).astype(int)
+            jj = ((xs // self.dx) - FB["j0"]).astype(int)
+            ok = (ii >= 0) & (jj >= 0) & (ii < mio.shape[0]) & (jj < mio.shape[1])
+            dentro = np.zeros(len(xs), bool)
+            dentro[ok] = mio[ii[ok], jj[ok]]
+            if dentro.mean() >= 0.25:
+                out[key] = (u0, u1, v0, v1)
+        return out
+
+    def _recortar_damero(self, FB, calles, P_):
+        """Corta cada línea del damero donde entra en la franja de la orilla (a menos de D_ORILLA del agua o del borde
+        de un barranco): la calle termina en la calle de la orilla. Si el tramo mojado es una quebrada que se cruza
+        (tierra a los dos lados, agua de PUENTE_CALLE_MAX o menos, sin barranco), la calle sigue con su puentecito."""
+        lineas = {}
+        for ci, c in enumerate(calles):
+            o, cc, a, b = c["eje"]
+            lineas.setdefault((o, round(cc, 1)), []).append(ci)
+        cortes = {}
+        for (o, cc), cis in lineas.items():
+            lo = min(min(calles[ci]["eje"][2:]) for ci in cis)
+            hi = max(max(calles[ci]["eje"][2:]) for ci in cis)
+            ss = np.arange(lo, hi + 0.01, 2.0)
+            if len(ss) < 2:
+                continue
+            uu, vv = (ss, np.full(len(ss), cc)) if o == "h" else (np.full(len(ss), cc), ss)
+            xs, ys = P_(uu, vv)
+            f = self._borde_en(FB, xs, ys, "F")
+            dentro = (xs >= 0) & (ys >= 0) & (xs < self.nx * self.dx) & (ys < self.ny * self.dx)
+            ii = np.clip((ys // self.dx).astype(int), 0, self.ny - 1)
+            jj = np.clip((xs // self.dx).astype(int), 0, self.nx - 1)
+            moj = np.asarray(self.agua, bool)[ii, jj] & dentro
+            barr = (np.asarray(self.pend)[ii, jj] > PEND_BARRANCO) & dentro
+            malo = (f < D_ORILLA) | ~dentro
+            cl = []
+            q = 0
+            while q < len(ss):
+                if not malo[q]:
+                    q += 1
+                    continue
+                q1 = q
+                while q1 + 1 < len(ss) and malo[q1 + 1]:
+                    q1 += 1
+                tramo = slice(q, q1 + 1)
+                cruce = (q > 0 and q1 < len(ss) - 1 and moj[tramo].any() and not barr[tramo].any() and dentro[tramo].all()
+                         and moj[tramo].sum() * 2.0 <= PUENTE_CALLE_MAX
+                         and (q1 - q + 1) * 2.0 <= PUENTE_CALLE_MAX + 2 * D_ORILLA + 12)
+                if not cruce:
+                    cl.append((ss[q] - 1.0, ss[q1] + 1.0))
+                q = q1 + 1
+            cortes[(o, cc)] = cl
+        out = []
+        for c in calles:
+            o, cc, a, b = c["eje"]
+            a, b = min(a, b), max(a, b)
+            piezas = [(a, b)]
+            for x0c, x1c in cortes.get((o, round(cc, 1)), []):
+                piezas = [p for (x0, x1) in piezas for p in ((x0, min(x1, x0c)), (max(x0, x1c), x1)) if p[1] - p[0] >= 6.0]
+            for x0, x1 in piezas:
+                pts = [P_(x0, cc), P_(x1, cc)] if o == "h" else [P_(cc, x0), P_(cc, x1)]
+                out.append({"pts": [(float(p[0]), float(p[1])) for p in pts], "ancho": CALLE, "tipo": "damero",
+                            "bloques": set(c["bloques"]), "eje": (o, cc, x0, x1)})
+        return out
+
+    def _calles_de_orilla(self, FB, ox, oy, manzanas, P_, ux, uy, vx, vy, calles=()):
+        """La calle de la orilla: la curva a D_ORILLA del agua (o del borde del barranco), solo donde corta el damero
+        (a menos de 25 m de una manzana) y dentro del casco, en tramos de 40 m o más, suavizada y cada 6 m. Donde ya
+        corre una calle del damero o una vía paralela a menos de 22 m (ella misma hace de calle de la orilla), no va:
+        entre las dos no cabría una manzana."""
+        import contourpy
+        F = FB["F"]
+        if F.min() >= D_ORILLA or not manzanas:
+            return []
+        gen = contourpy.contour_generator(z=F, line_type="Separate")
+        rect = np.array(list(manzanas.values()), float)        # u0 u1 v0 v1
+        par = [[c["pts"][0][0], c["pts"][0][1], c["pts"][-1][0], c["pts"][-1][1]] for c in calles if c["tipo"] == "damero"]
+        sv = getattr(self, "_segs_via", np.zeros((0, 5)))
+        if len(sv):
+            par += [list(q[:4]) for q in np.asarray(sv) if math.hypot((q[0] + q[2]) / 2 - ox, (q[1] + q[3]) / 2 - oy) < R_CASCO + 60]
+        paral = np.asarray(par, float).reshape(-1, 4)
+
+        def cerca_damero(Q):
+            u = (Q[:, 0] - ox) * ux + (Q[:, 1] - oy) * uy
+            v = (Q[:, 0] - ox) * vx + (Q[:, 1] - oy) * vy
+            m = 25.0
+            return ((u[:, None] >= rect[None, :, 0] - m) & (u[:, None] <= rect[None, :, 1] + m)
+                    & (v[:, None] >= rect[None, :, 2] - m) & (v[:, None] <= rect[None, :, 3] + m)).any(axis=1)
+        out = []
+        for ln in gen.lines(D_ORILLA):
+            P = np.column_stack([(ln[:, 0] + FB["j0"] + 0.5) * self.dx, (ln[:, 1] + FB["i0"] + 0.5) * self.dx])
+            if len(P) < 3:
+                continue
+            pts = self._remuestrear(P, 3.0)
+            if len(pts) < 3:
+                continue
+            Q = np.array([(p[0], p[1]) for p in pts])
+            ok = (np.hypot(Q[:, 0] - ox, Q[:, 1] - oy) < R_CASCO) & cerca_damero(Q)
+            ok &= (Q[:, 0] > 2) & (Q[:, 1] > 2) & (Q[:, 0] < self.nx * self.dx - 2) & (Q[:, 1] < self.ny * self.dx - 2)
+            # nunca sobre el agua, y solo donde del lado de tierra caben casas (no en la franja angosta entre dos ríos)
+            ii = np.clip((Q[:, 1] // self.dx).astype(int), 0, self.ny - 1)
+            jj = np.clip((Q[:, 0] // self.dx).astype(int), 0, self.nx - 1)
+            ok &= ~np.asarray(self.agua, bool)[ii, jj]
+            T = np.gradient(Q, axis=0)
+            T /= np.maximum(np.hypot(T[:, 0], T[:, 1]), 1e-9)[:, None]
+            Nn = np.column_stack([-T[:, 1], T[:, 0]])
+            fa = self._borde_en(FB, Q[:, 0] + Nn[:, 0] * 16, Q[:, 1] + Nn[:, 1] * 16, "F")
+            fb = self._borde_en(FB, Q[:, 0] - Nn[:, 0] * 16, Q[:, 1] - Nn[:, 1] * 16, "F")
+            ok &= np.maximum(fa, fb) >= D_ORILLA + 12
+            if len(paral):
+                x0, y0, x1, y1 = paral[:, 0][None], paral[:, 1][None], paral[:, 2][None], paral[:, 3][None]
+                dx_, dy_ = x1 - x0, y1 - y0
+                L2 = np.maximum(dx_ * dx_ + dy_ * dy_, 1e-9)
+                t_ = np.clip(((Q[:, 0:1] - x0) * dx_ + (Q[:, 1:2] - y0) * dy_) / L2, 0, 1)
+                dd = np.hypot(Q[:, 0:1] - x0 - t_ * dx_, Q[:, 1:2] - y0 - t_ * dy_)
+                cos = np.abs(T[:, 0:1] * dx_ + T[:, 1:2] * dy_) / np.sqrt(L2)
+                ok &= ~((dd < 22.0) & (cos > 0.85)).any(axis=1)
+            k = 0
+            while k < len(ok):
+                if not ok[k]:
+                    k += 1
+                    continue
+                k1 = k
+                while k1 < len(ok) and ok[k1]:
+                    k1 += 1
+                if (k1 - k) * 3.0 >= 40:
+                    R = Q[k:k1]
+                    for _ in range(3):                         # suavizado
+                        R = np.vstack([R[0], (R[:-2] + 2 * R[1:-1] + R[2:]) / 4, R[-1]])
+                    S = self._remuestrear(R, 6.0)
+                    pts_ = [(float(R[0][0]), float(R[0][1]))] + [(p[0], p[1]) for p in S[1:]] + [(float(R[-1][0]), float(R[-1][1]))]
+                    out.append(pts_)
+                k = k1
+        return out
 
     def _sitio_plaza(self, ox, oy, ang):
         """La plaza (la manzana junto a la calle real) en tierra firme y no muy empinada: se corre a lo largo de la calle
@@ -1278,6 +1501,11 @@ class Fase4:
             self._quitar_solar(vieja)
             self._poner_casa(h, vieja)
 
+    def _planes_al_dia(self):
+        """Al abrir una partida: si algún plano de pueblo es de una versión anterior, se rehacen ya (no al mes)."""
+        if any(pl.get("v") != PLAN_V for pl in getattr(self, "planes", {}).values()):
+            self._urbano_mes()
+
     def _urbano_mes(self):
         """Una vez al mes: planos nuevos (o rehechos si llegó la vía), lotes sobre vías nuevas, calles y plaza
         reservadas y los edificios públicos en su lote."""
@@ -1361,6 +1589,34 @@ class Fase4:
                     if sel.sum() < 2:
                         continue
                     P = P[sel]
+                elif c["tipo"] == "orilla":
+                    # los tramos frente a lo construido: a 40 m o menos de una casa o un edificio (y 12 m más a cada lado)
+                    cx_ = [pl["x"][k] for k in occ] + [e[0] for e in pl["edif"].values()]
+                    cy_ = [pl["y"][k] for k in occ] + [e[1] for e in pl["edif"].values()]
+                    if not cx_:
+                        continue
+                    from scipy.spatial import cKDTree
+                    dd, _ = cKDTree(np.column_stack([cx_, cy_])).query(P)
+                    s_ = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+                    cerca = dd <= 40.0
+                    if not cerca.any():
+                        continue
+                    sc = s_[cerca]
+                    sel = (np.abs(s_[:, None] - sc[None, :]) <= 12.0).any(axis=1)
+                    # cada tramo seguido, como calle aparte
+                    k0 = 0
+                    while k0 < len(sel):
+                        if not sel[k0]:
+                            k0 += 1
+                            continue
+                        k1 = k0
+                        while k1 + 1 < len(sel) and sel[k1 + 1]:
+                            k1 += 1
+                        for p0, p1 in zip(P[k0:k1], P[k0 + 1:k1 + 1]):
+                            tramos.append((p0, p1, c["ancho"], c["tipo"]))
+                        k0 = k1 + 1
+                    mostradas.add(ci)
+                    continue
                 elif c["tipo"] == "callejon":
                     if c.get("de") is None:
                         continue
@@ -1386,7 +1642,8 @@ class Fase4:
                 fuera = (xs < 0) | (ys < 0) | (xs >= self.nx * self.dx) | (ys >= self.ny * self.dx)
                 # una calle cruza una quebrada con un puentecito; no atraviesa lagos ni sube laderas muy empinadas
                 mojado = self.agua[ii, jj]
-                if fuera.any() or mojado.mean() > 0.4 or (self.pend[ii, jj] > 1.3).mean() > 0.25:
+                # (las del damero ya vienen recortadas en la orilla: si les queda agua es su puentecito sobre la quebrada)
+                if fuera.any() or mojado.mean() > (0.85 if tipo == "damero" else 0.4) or (self.pend[ii, jj] > 1.3).mean() > 0.25:
                     continue
                 # muy empinada para carros: escalinata (como en los pueblos de montaña)
                 zz = self.z[ii, jj]

@@ -6825,7 +6825,7 @@ function geometriaCasas() {
     const col = tipo === "callejon" ? [0.66, 0.64, 0.60] : tipo === "escalinata" ? [0.70, 0.68, 0.64] : tipo === "ladera" ? [0.60, 0.52, 0.42]
       : tipo === "conector" ? [0.58, 0.51, 0.41] : nv >= 2 ? [0.56, 0.53, 0.48] : [0.62, 0.55, 0.44];
     const w = Math.max(2.5, (ancho || 9) - 1);
-    if ((tipo === "damero" || tipo === "ladera" || tipo === "conector" || !tipo) && !puente && w >= 5) {
+    if ((tipo === "damero" || tipo === "ladera" || tipo === "orilla" || tipo === "conector" || !tipo) && !puente && w >= 5) {
       // calzada y andenes de 1,2 m a lado y lado, un poco más altos (con bordillo)
       const Lk = Math.hypot(xb - xa, yb - ya); if (Lk < 1e-6) continue;
       const nx_ = -(yb - ya) / Lk, ny_ = (xb - xa) / Lk, off = (w / 2 - 0.6) / 1000;
@@ -6864,7 +6864,7 @@ function geometriaCasas() {
   // pasto en cada esquina). Los brazos de cada cruce se ordenan por rumbo; entre dos seguidos, el andén izquierdo del
   // primero y el derecho del segundo se prolongan hasta cortarse
   const conAnden = (c) => { const [, , , , esVia, , puente, , ancho, tipo] = c; const w = Math.max(2.5, (ancho || 9) - 1);
-    return !esVia && !puente && w >= 5 && (tipo === "damero" || tipo === "ladera" || tipo === "conector" || !tipo); };
+    return !esVia && !puente && w >= 5 && (tipo === "damero" || tipo === "ladera" || tipo === "orilla" || tipo === "conector" || !tipo); };
   for (const [kk, brazos] of llegan) {
     const bs = brazos.filter(o => conAnden(o.c));
     if (bs.length < 2) continue;
