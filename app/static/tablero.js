@@ -125,6 +125,10 @@
       ["resultados", "Resultados de cada elección" + (terr ? "" : " · todo el territorio"), 6],
       ["puestos", "Puestos con sueldo hoy" + (terr ? "" : " · todo el territorio"), 6],
       ["fiscal", "Finanzas del municipio: quién pone la plata" + (terr ? "" : " · todo el territorio"), 6],
+      ["ingresos_muni", "De dónde sale la plata del municipio" + (terr ? "" : " · todo el territorio"), 6],
+      ["gastos_muni", "En qué se va: nómina propia, mantenimiento y atrasos" + (terr ? "" : " · todo el territorio"), 6],
+      ["deuda_muni", "Deuda del municipio y acuerdo de reestructuración" + (terr ? "" : " · todo el territorio"), 6],
+      ["recortes", "Recortes: hacinamiento, enfermeros y caminos" + (terr ? "" : " · todo el territorio"), 6],
       ["escolaridad", "Bachilleres y años de escuela" + (terr ? "" : " · todo el territorio"), 6],
       ["fletes", "Transporte: flete y carga" + (terr ? "" : " · todo el territorio"), 12],
       ["eventos", "Desastres: cuándo, qué y cuánto costaron" + (terr ? "" : " · todo el territorio"), 12]];
@@ -232,6 +236,24 @@
                               { nombre: "La Nación pone de salud", ...serie("sgp_sal"), color: CAT[1], u: "%" },
                               { nombre: "Tope de alumnos por curso", ...serie("cupo_curso"), color: "#8a8f8a", u: "alumnos" }], { ley: ley("fiscal") });
       else vacio(cv("fiscal"), "Todavía no hay municipio, o la partida aún no ha corrido un febrero con las reglas nuevas");
+      const hay = id => (TB.D.valores[id] || []).some(x => x > 0);
+      if (hay("giro_educacion") || hay("recaudo_mes")) {
+        lineas(cv("ingresos_muni"), [{ nombre: "Recaudo propio", ...serie("recaudo_mes"), color: CAT[2], u: "$/mes" },
+                                     { nombre: "Giro para educación", ...serie("giro_educacion"), color: CAT[0], u: "$/mes" },
+                                     { nombre: "Giro para salud", ...serie("giro_salud"), color: CAT[1], u: "$/mes" },
+                                     { nombre: "Giro de propósito general", ...serie("giro_general"), color: CAT[3], u: "$/mes" }], { ley: ley("ingresos_muni") });
+        lineas(cv("gastos_muni"), [{ nombre: "Nómina que paga el municipio", ...serie("nomina_propia"), color: CAT[0], u: "$/mes" },
+                                   { nombre: "Mantenimiento", ...serie("mantenimiento_mes"), color: CAT[1], u: "$/mes" },
+                                   { nombre: "Sueldos atrasados en el año", ...serie("atraso_sueldos"), color: CAT[4], u: "$" }], { ley: ley("gastos_muni") });
+        lineas(cv("deuda_muni"), [{ nombre: "Deuda del municipio", ...serie("deuda_municipal"), color: CAT[4], u: "$" },
+                                  { nombre: "Tesoro", ...serie("tesoro"), color: CAT[2], u: "$" }], { ley: ley("deuda_muni") });
+        const ac = serie("acuerdo_reestructuracion"), anios = ac.t.filter((_, k) => ac.v[k] > 0.5);
+        if (anios.length) ley("deuda_muni").innerHTML += `<span class="tb-nota">En acuerdo de reestructuración en los años: ${anios.join(", ")}.</span>`;
+        lineas(cv("recortes"), [{ nombre: "Alumnos por curso (promedio)", ...serie("alumnos_por_curso"), color: CAT[0], u: "alumnos" },
+                                { nombre: "Tope de alumnos por curso", ...serie("cupo_curso"), color: "#8a8f8a", u: "alumnos" },
+                                { nombre: "Enfermeros frente a la norma", ...serie("enfermeros_norma"), color: CAT[1], u: "%" },
+                                { nombre: "Caminos deteriorados (acumulado)", ...serie("km_deteriorados"), color: CAT[3], u: "km" }], { ley: ley("recortes") });
+      } else ["ingresos_muni", "gastos_muni", "deuda_muni", "recortes"].forEach(k => vacio(cv(k), "Todavía no hay datos: la partida no ha corrido un mes con las series nuevas"));
       lineas(cv("escolaridad"), [{ nombre: "Bachilleres", ...serie("bachilleres"), color: CAT[0], u: "personas" }], { ley: ley("escolaridad") });
     }
     lineas(cv("fletes"), [{ nombre: "Factor del flete (× referencia)", ...serie("factor_flete"), color: CAT[1], u: "×" },

@@ -964,6 +964,9 @@ class Fase10:
         pob = sum(1 for v in self.p_vivo if v)
         se, ss, sg = self._sgp()
         t = se * edu + ss * sal + sg * self.sueldo_ref * pob / 12
+        self._sumar10("giro_edu", se * edu)
+        self._sumar10("giro_sal", ss * sal)
+        self._sumar10("giro_gen", sg * self.sueldo_ref * pob / 12)
         M["tesoro"] += t
         M["transfer_anio"] = M.get("transfer_anio", 0.0) + t
         self._sumar10("transferencias", t)
@@ -1214,6 +1217,7 @@ class Fase10:
             self._recalcular_transporte()
             km = sum(t["largo_km"] for t in bajan)
             M["costo_anual"] = max(0.0, M.get("costo_anual", 0.0) - ahorro)
+            M["km_deteriorados"] = M.get("km_deteriorados", 0.0) + km
             self._noticia("caminos", f"{motivo}, se deterioran {len(bajan)} tramos de camino ({km:.1f} km) "
                                      f"en {M['nombre']}: bajan de nivel y ahora cuestan ${_miles(ahorro)} menos al año.")
         return ahorro
@@ -1745,6 +1749,17 @@ class Fase10:
                s("sgp_edu", "Parte de la Nación en educación", "%", c, "Qué parte de la nómina de educación pone la Nación."),
                s("sgp_sal", "Parte de la Nación en salud", "%", c, "Qué parte de la nómina de salud pone la Nación."),
                s("cupo_curso", "Tope de alumnos por curso", "alumnos", e, "30 por norma; más si el municipio no tiene con qué pagar profesores."),
+               s("alumnos_por_curso", "Alumnos por curso", "alumnos", e, "Tamaño promedio de los cursos de todas las sedes (hacinamiento sobre 30)."),
+               s("giro_educacion", "Giro de la Nación para educación", "$/mes", c, "Parte de la nómina de profesores y directores que pone la Nación."),
+               s("giro_salud", "Giro de la Nación para salud", "$/mes", c, "Parte de la nómina de médicos y enfermeros que pone la Nación."),
+               s("giro_general", "Giro de propósito general", "$/mes", c, "Lo que la Nación manda por habitante, menos entre más autonomía."),
+               s("recaudo_mes", "Recaudo propio", "$/mes", c, "Impuesto cobrado a los ingresos, promedio de los últimos 12 meses."),
+               s("nomina_propia", "Nómina que paga el municipio", "$/mes", c, "Sueldos de los puestos del municipio menos lo que pone la Nación."),
+               s("mantenimiento_mes", "Mantenimiento de caminos y edificios", "$/mes", c, "Lo que cuesta al mes mantener la red y los edificios."),
+               s("atraso_sueldos", "Sueldos atrasados", "$", c, "Sueldos del municipio que no se pagaron en lo que va del año."),
+               s("enfermeros_norma", "Enfermeros frente a la norma", "%", c, "100 % normal; 50 % si el concejo recortó la mitad."),
+               s("acuerdo_reestructuracion", "En acuerdo de reestructuración", "sí = 1", c, "1 si el municipio está en acuerdo con el banco por su deuda."),
+               s("km_deteriorados", "Caminos deteriorados por falta de mantenimiento", "km", c, "Kilómetros que han bajado de nivel desde el comienzo."),
                s("tasa_impuesto", "Impuesto efectivo", "%", c, "Parte del ingreso que de verdad cobra el municipio (tasa del partido × eficiencia)."),
                s("concejales", "Concejales", "personas", c, "Tamaño del concejo: 3 más uno por cada 100 adultos, hasta 21."),
                s("participacion", "Participación electoral", "%", c, "Adultos que votaron en la última elección."),
@@ -1795,6 +1810,24 @@ class Fase10:
         v["autonomia"] = 100 * (self.municipio or {}).get("autonomia", 0.0) if self.municipio else 0.0
         v["sgp_edu"], v["sgp_sal"] = (100 * se, 100 * ss) if self.municipio else (100.0, 100.0)
         v["cupo_curso"] = float(self._cupo_curso())
+        sedes = self._sedes()
+        ncur = sum(len(s_.get("cursos", [])) for s_ in sedes)
+        v["alumnos_por_curso"] = sum(c_["n"] for s_ in sedes for c_ in s_.get("cursos", [])) / ncur if ncur else 0.0
+        fu = getattr(self, "f10_ult", {})
+        v["giro_educacion"], v["giro_salud"], v["giro_general"] = fu.get("giro_edu", 0.0), fu.get("giro_sal", 0.0), fu.get("giro_gen", 0.0)
+        Mx = self.municipio or {}
+        v["recaudo_mes"] = float(sum(self.series.get("recaudo", [])[-SEM:])) / 12 if self.municipio else 0.0
+        if self.municipio:
+            ed_ = sum(self.sueldos[pu["tipo"]] for pu in self.puestos.values() if pu["pid"] >= 0 and pu["tipo"] in ("profesor", "director"))
+            sa_ = sum(self.sueldos[pu["tipo"]] for pu in self.puestos.values() if pu["pid"] >= 0 and pu["tipo"] in ("medico", "enfermero"))
+            v["nomina_propia"] = max(0.0, self._nomina_mes() - se * ed_ - ss * sa_)
+        else:
+            v["nomina_propia"] = 0.0
+        v["mantenimiento_mes"] = Mx.get("costo_anual", 0.0) / 12
+        v["atraso_sueldos"] = Mx.get("atraso", 0.0)
+        v["enfermeros_norma"] = 100 * Mx.get("enf_frac", 1.0)
+        v["acuerdo_reestructuracion"] = 1.0 if Mx.get("acuerdo") else 0.0
+        v["km_deteriorados"] = Mx.get("km_deteriorados", 0.0)
         v["tasa_impuesto"] = 100 * self._tasa_impuesto() if self.municipio else 0.0
         g = self.gob or {}
         v["concejales"] = len(g.get("concejo", []))
