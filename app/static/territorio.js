@@ -286,11 +286,16 @@
     if (f2) {
       g.lineCap = "round"; g.lineJoin = "round";
       const hayTrazos = f2.trazados && f2.trazados.length;
-      // senderos de las casas (de cerca): los mismos que cobra la economía
-      if (f2.senderos && v.s > 450) {
+      // senderos de las casas, a cualquier zoom: los mismos que cobra la economía. De lejos van como una línea fina
+      // continua; de cerca, punteados con su borde claro
+      if (f2.senderos) {
         const trazo = () => { g.beginPath(); for (const xy of f2.senderos) xy.forEach(([x, y], k) => { const [X, Y] = P(x, y); k ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); };
-        g.setLineDash([]); g.strokeStyle = "rgba(250, 246, 236, .8)"; g.lineWidth = 3.2; trazo();
-        g.setLineDash([4, 3]); g.strokeStyle = "#7a5230"; g.lineWidth = 1.6; trazo(); g.setLineDash([]);
+        if (v.s > 450) {
+          g.setLineDash([]); g.strokeStyle = "rgba(250, 246, 236, .8)"; g.lineWidth = 3.2; trazo();
+          g.setLineDash([4, 3]); g.strokeStyle = "#7a5230"; g.lineWidth = 1.6; trazo(); g.setLineDash([]);
+        } else {
+          g.setLineDash([]); g.strokeStyle = "rgba(122, 82, 48, .85)"; g.lineWidth = Math.max(0.8, Math.min(1.4, v.s / 300)); trazo();
+        }
       }
       if (hayTrazos) g.globalAlpha = 0.35;               // (partidas viejas) la rejilla queda tenue debajo de los caminos
       for (const nivel of [1, 2, 3, 4]) {

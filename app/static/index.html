@@ -5608,6 +5608,23 @@ function geometriaRutas() {
       piezas.push(...puentesDe(ru), ...geometriaTuneles(ru), ...geometriaAlcantarillas(ru));
     });
   }
+  // senderos de las casas vistos de lejos: una cinta fina de ancho fijo en pantalla, como las vías (de cerca, junto a la
+  // cámara, son las cintas de tierra de geometriaCasas)
+  if (window.PARTIDA3D && window.PARTIDA3D.mid === sim && !G3.fp && G3.cam.dist >= 0.05) {
+    const colS = hexColor("#7a5230"), wS = 0.0011 * d, tri = [];
+    for (const [xa, ya, xb, yb] of window.PARTIDA3D.senderos || []) {     // todos en una sola pieza de triángulos
+      const n = Math.max(1, Math.min(60, Math.ceil(Math.hypot(xb - xa, yb - ya) / paso)));
+      const P = []; for (let t = 0; t <= n; t++) P.push(punto(xa + (xb - xa) * t / n, ya + (yb - ya) * t / n, 0.6 * alza));
+      let tx = P[n][0] - P[0][0], tz = P[n][2] - P[0][2]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+      const nx = -tz * wS, nz = tx * wS;
+      for (let t = 0; t < n; t++) {
+        const A = [P[t][0] + nx, P[t][1], P[t][2] + nz], B_ = [P[t][0] - nx, P[t][1], P[t][2] - nz];
+        const C = [P[t + 1][0] - nx, P[t + 1][1], P[t + 1][2] - nz], D = [P[t + 1][0] + nx, P[t + 1][1], P[t + 1][2] + nz];
+        for (const Q of [A, B_, C, A, C, D]) tri.push(Q[0], Q[1], Q[2], 0, 1, 0, 0, 0);
+      }
+    }
+    if (tri.length) piezas.push({ v: new Float32Array(tri), modo: "tri", color: colS });
+  }
   piezas.push(...geometriaParadas(cerca, d, punto));
   if (window.PARTIDA3D && window.PARTIDA3D.mid === sim) piezas.push(...geometriaCasas());
   if (window.PARTIDA3D && window.PARTIDA3D.mid === sim && window.geometriaGanado) piezas.push(...window.geometriaGanado());
