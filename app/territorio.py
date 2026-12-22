@@ -182,6 +182,9 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         self._catalogo_series()
         self._puertas_iniciales()
         self._recalcular_transporte()
+        if hasattr(self, "_pedir_acceso"):              # la vía que une la puerta con el mundo de afuera
+            self._pedir_acceso()
+        self.acceso_v = 1
         n0 = int(form.get("colonos_iniciales", 8))
         for _ in range(n0):
             self._llega_hogar(inicial=True)
@@ -1963,7 +1966,9 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                  "nivel": a["nivel"], "nivel_txt": nv[a["nivel"]][0], "poblacion": a["poblacion"], "vivo": a["vivo"]}
                 for a in self.asentamientos] + [{"id": f"p{p['id']}", "nombre": p["nombre"], "x": p["x"], "y": p["y"],
                                                  "nivel": -1, "nivel_txt": "puerta", "poblacion": 0, "vivo": True}
-                                                for p in self.puertas]
+                                                for p in self.puertas] + (
+            [{"id": "muelle", "nombre": self.muelle["nombre"], "x": self.muelle["x"], "y": self.muelle["y"], "nivel": -1,
+              "nivel_txt": "puerto", "poblacion": 0, "vivo": True}] if getattr(self, "muelle", None) else [])
 
     def imagen_uso(self, f=1):
         """RGBA del uso humano del suelo (transparente donde no hay nada humano), fila 0 = norte."""

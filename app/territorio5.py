@@ -34,6 +34,10 @@ VADO_K = 3.0                    # costo extra por km de monte en celdas con queb
 CANOA_K = 0.7                   # costo por km en canoa frente a 1 km de monte plano
 CANOA_EMBARQUE_KM = 1.0         # embarcar y desembarcar la carga equivale a este trayecto por el monte
 
+AGUA_U, ROCA_U = 6, 7            # códigos de agua y roca en la capa de uso (los de territorio.py)
+# vía de acceso: el ferrocarril que llega a la estación desde afuera (la Nación lo tiende y lo mantiene)
+VIA_TREN = dict(tipo_via="tren", apariencia="tren", pendiente_max_pct=3.5, ancho_m=7, tolerancia_m=15, radio_min_m=120,
+                costo_tunel=12, costo_viaducto=8)
 _CACHE = {}                     # geometría de la red por partida (no va al pickle)
 
 
@@ -812,12 +816,19 @@ class Fase5:
         if not xy:
             xy = self._ruta_rejilla(job["origen"], job["destino"])
             ruta = None
+        if (not xy or len(xy) < 2) and job.get("tipo") == "acceso":
+            xy = [list(job["origen"]), list(job["destino"])]      # el acceso existe aunque no haya trazado posible
         if not xy or len(xy) < 2:
             return
         paso = max(1, len(xy) // 400)
         xy = xy[::paso] + ([xy[-1]] if (len(xy) - 1) % paso else [])
         r = {k: ruta[k] for k in ("xy_km", "perfil", "estructuras", "puentes_km", "alcantarillas_km", "largo_km") if k in ruta} if ruta else None
         tipo = job.get("tipo", "pueblo")
+        if tipo == "acceso":
+            if r is None or not (r.get("perfil") or {}).get("z_terreno"):
+                r = self._ruta_de_eje(xy, r)
+            self._guardar_acceso(job, xy, r)
+            return
         if tipo != "mejora":
             # empalma con el primer camino que toca (no corre en paralelo) y no se mete al agua que no se vadea
             Q0 = np.asarray(xy, float)
@@ -868,6 +879,74 @@ class Fase5:
         if t["aporta"]:
             self._noticia("caminos", f"Las familias de {job.get('nombre', 'la zona').replace('trocha de ', '')} empiezan a abrir una trocha "
                                      f"de {_miles(t['largo_km'], 1)} km: les tomará unos {_miles(t['jornales_tot'], 0)} jornales.", x, y)
+
+    def _pedir_acceso(self):
+        """La puerta no es un teletransporte: una vía la une con el mundo de afuera. Un camino de herradura (parada de
+        mulas o puerto) o un ferrocarril (estación) que va de la puerta al borde del mapa por donde se llega más fácil;
+        en una isla, a la costa más cercana, con un muelle en la punta. La traza el trazador como cualquier camino."""
+        self._red_lista()                                 # (la conversión de la red vacía la cola: va antes)
+        if not self.puertas or any(t.get("acceso") for t in getattr(self, "trazados", {}).values()):
+            return
+        if any(j.get("tipo") == "acceso" for j in getattr(self, "trazos_pendientes", [])):
+            return
+        pu = self.puertas[0]
+        i0, j0 = int(pu["i"]), int(pu["j"])
+        tierra = (self.uso != AGUA_U) & (self.uso != ROCA_U)
+        b = max(1, self._borde_celdas())
+        borde = np.zeros(tierra.shape, bool)
+        borde[:b + 1, :] = borde[-b - 1:, :] = True
+        borde[:, :b + 1] = borde[:, -b - 1:] = True
+        isla = not (borde & tierra).any()
+        if isla:
+            # costa: tierra junto al mar o a un lago grande
+            from scipy.ndimage import binary_dilation
+            mar = ((self.uso == AGUA_U) | np.asarray(self.agua, bool)) & (np.asarray(self.strahler) <= 0)
+            meta = tierra & binary_dilation(mar)
+            if not meta.any():                            # costa toda de roca: el muelle va donde se pueda
+                meta = (self.uso != AGUA_U) & binary_dilation(mar)
+        else:
+            meta = borde & tierra & (np.minimum(self.pend, 9) < 0.8)
+            if not meta.any():
+                meta = borde & tierra
+        ii, jj = np.nonzero(meta)
+        if not len(ii):
+            return
+        d = np.hypot(ii - i0, jj - j0)
+        q = int(np.argmin(d))
+        if d[q] < 2:                                      # la puerta ya está en el borde, o es el puerto en la costa
+            return
+        tren = pu.get("tipo") == "estacion" and not isla
+        dest = [round(float(jj[q] + 0.5) * self.dx / 1000, 4), round(float(ii[q] + 0.5) * self.dx / 1000, 4)]
+        job = {"clave": "acceso", "tipo": "acceso", "origen": [round(pu["x"], 4), round(pu["y"], 4)], "destino": dest,
+               "nivel": 4 if tren else 2, "nombre": ("ferrocarril de " if tren else "camino real de ") + pu.get("lugar", ""),
+               "zona": [pu["x"], pu["y"]], "aporta": [], "tren": tren, "puerto": isla}
+        if tren:
+            job["via"] = VIA_TREN
+        self.trazos_pendientes = [job] + list(getattr(self, "trazos_pendientes", []))
+
+    def _guardar_acceso(self, job, xy, r):
+        """La vía de acceso queda abierta de una vez: la hicieron afuera, antes de que llegara nadie."""
+        tren = bool(job.get("tren"))
+        t = self._tramo_de(xy, job["nivel"], job.get("nombre"), "acceso", ruta=r)
+        t["acceso"] = True
+        if tren:
+            t["tren"] = True
+            t["via"] = dict(VIA_TREN)
+        nid = self._nuevo_id()
+        self.trazados[nid] = t
+        x, y = xy[-1]
+        if job.get("puerto"):
+            self.muelle = {"x": x, "y": y, "nombre": f"Muelle de {self.puertas[0].get('lugar', '')}".strip()}
+            self._noticia("caminos", f"Un {('ferrocarril' if tren else 'camino de herradura')} de {_miles(t['largo_km'], 1)} km une "
+                                     f"la {self.puertas[0]['nombre']} con el muelle, donde atracan los barcos que traen y llevan todo.", x, y)
+        else:
+            self._noticia("caminos", (f"El ferrocarril llega a la {self.puertas[0]['nombre']} desde afuera: {_miles(t['largo_km'], 1)} km de "
+                                      "línea hasta el borde del territorio." if tren else
+                                      f"El camino real que trae a los colonos llega a la {self.puertas[0]['nombre']}: "
+                                      f"{_miles(t['largo_km'], 1)} km de camino de herradura hasta el borde del territorio."), x, y)
+        self._soldar_puntas(nid)
+        self._red_cambio(xy)
+        self._recalcular_transporte()
 
     def _ruta_de_eje(self, xy, vieja=None, desplazar_km=0.0):
         """Ruta con perfil para un eje recortado, soldado o sin trazador (la que dibuja la vista 3D y el minimapa): la
@@ -1058,7 +1137,7 @@ class Fase5:
         vivos_a = {a["id"] for a in self.asentamientos if a["vivo"]}
         for tid in list(self.trazados):
             t = self.trazados[tid]
-            if t.get("estado") != "abierto" or t.get("tren"):
+            if t.get("estado") != "abierto" or t.get("tren") or t.get("acceso"):
                 continue
             if t["trafico"] < 0.2 * UMBRAL_CAMINO[max(1, t["nivel"])]:
                 t["bajo"] = t.get("bajo", 0) + 1
@@ -1137,7 +1216,7 @@ class Fase5:
         return km, cort
 
     def _mantenimiento_red(self):
-        return sum(MANT_KM[t["nivel"]] * t["largo_km"] for t in self._abiertos().values())
+        return sum(MANT_KM[t["nivel"]] * t["largo_km"] for t in self._abiertos().values() if not t.get("acceso"))
 
     def _vista_red(self):
         """Para la página: sin rejilla; los caminos con su nivel, si están cortados, en obra (con su avance) o son el tren."""

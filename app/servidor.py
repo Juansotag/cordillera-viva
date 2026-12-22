@@ -2227,7 +2227,7 @@ def _trabajador_trazados():
         ruta = None
         try:
             from territorio2 import VIA_DE_NIVEL
-            d = {"origen": job["origen"], "destino": job["destino"], **VIA_DE_NIVEL[job["nivel"]]}
+            d = {"origen": job["origen"], "destino": job["destino"], **(job.get("via") or VIA_DE_NIVEL[job["nivel"]])}
             with c.lock:                                 # los caminos abiertos y en obra: se reusan, no se duplican
                 d["via_existente"] = [t["xy"] for t in getattr(c.p, "trazados", {}).values()
                                       if t.get("xy") and len(t["xy"]) >= 2 and t.get("estado") in (None, "abierto", "construyendo")]

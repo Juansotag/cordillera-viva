@@ -290,6 +290,9 @@ class Fase4:
                     if t_.get("xy") and len(t_["xy"]) >= 2 and not (ru_.get("perfil") or {}).get("z_terreno"):
                         t_["ruta"] = self._ruta_de_eje(t_["xy"], ru_ or None)
                 self.perfil_v = 1
+            if getattr(self, "acceso_v", 0) < 1:          # la puerta sin vía hacia afuera: se pide su camino de acceso
+                self._pedir_acceso()
+                self.acceso_v = 1
         if getattr(self, "lotes_v", 1) < 3:              # las fincas viejas (rombos) se rehacen con la forma nueva
             self._reformar_lotes()
             self.lotes_v = 3
