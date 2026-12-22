@@ -10,6 +10,10 @@
   // paleta categórica validada (orden fijo; un noveno grupo va a «otros»)
   const CAT = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#0ca30c", "#6250d6", "#e34948"];
   const UNO = "#8b5a2b";
+  // de qué viven los hogares: las mismas categorías y colores hoy y en el tiempo
+  const MEDIOS = [["medio_finca", "Finca", "#1baf7a"], ["medio_finca_arrieria", "Finca y arriería", "#0ca30c"], ["medio_ganado", "Ganado", "#eda100"],
+                  ["medio_jornal", "Jornal", "#e87ba4"], ["medio_arrieria", "Arriería", "#eb6834"], ["medio_mineria", "Minería", "#6250d6"],
+                  ["medio_pesca", "Pesca", "#2a78d6"], ["medio_boga", "Boga (carga por el agua)", "#57b6e6"], ["medio_sin", "Sin tierra ni trabajo", "#8a8f8c"]];
   const CAUSAS = [["muertes_hambre", "Hambre"], ["muertes_infantil", "Infantil"], ["muertes_enfermedad", "Enfermedad"], ["muertes_fiebres", "Fiebres"],
                   ["muertes_vejez", "Vejez"], ["muertos_desastre", "Desastres"]];                     // una sola serie: el color de las curvas de nivel de la app
   const TINTA = "#1e2b2f", GRIS = "#5d6a65", REJ = "#e1e6e1";
@@ -112,7 +116,9 @@
       ["dinero", "Dinero y crédito" + (terr ? "" : " · todo el territorio"), 6], ["tasas", "Tasas de interés" + (terr ? "" : " · todo el territorio"), 6],
       ["multiplicador", "Multiplicador del dinero" + (terr ? "" : " · todo el territorio"), 4], ["bancos", "Bancos hoy: depósitos y préstamos", 4],
       ["salidas", "Salidas al mundo hoy: carga (t/año)", 4],
-      ["oficios", "De qué viven, en el tiempo" + (terr ? "" : " · todo el territorio"), 6], ["fletes", "Transporte: flete y carga" + (terr ? "" : " · todo el territorio"), 6],
+      ["oficios", "De qué viven los hogares, en el tiempo" + (terr ? "" : " · todo el territorio"), 8],
+      ["prestamistas", "Hogares que también prestan plata" + (terr ? "" : " · todo el territorio"), 4],
+      ["fletes", "Transporte: flete y carga" + (terr ? "" : " · todo el territorio"), 12],
       ["eventos", "Desastres: cuándo, qué y cuánto costaron" + (terr ? "" : " · todo el territorio"), 12]];
     c.innerHTML = `<div class="tb-rejilla">${paneles.map(([id, t, w]) => id === "kpi"
       ? `<div class="tb-kpis" style="grid-column: span ${w}">${kpis.map(([k, n]) => `<div class="tb-kpi" data-k="${k}"><span class="e">${esc(n)}</span><span class="v"></span><span class="d"></span><canvas></canvas></div>`).join("")}</div>`
@@ -146,8 +152,9 @@
     }
     const F = TB.F;
     dona(cv("cultivos"), (F.cultivos || []).map(([n, col, ha]) => ({ nombre: n, valor: ha, color: col })), ley("cultivos"), "ha");
-    const med = Object.entries(F.medios || {}).sort((a, b) => b[1] - a[1]);
-    dona(cv("medios"), med.map(([n, v], k) => ({ nombre: n, valor: v, color: CAT[k % CAT.length] })), ley("medios"), "hogares");
+    const colMedio = Object.fromEntries(MEDIOS.map(([, n, c]) => [n, c]));
+    const med = Object.entries(F.medios || {}).sort((a, b) => MEDIOS.findIndex(m => m[1] === a[0]) - MEDIOS.findIndex(m => m[1] === b[0]));
+    dona(cv("medios"), med.map(([n, v], k) => ({ nombre: n, valor: v, color: colMedio[n] || CAT[k % CAT.length] })), ley("medios"), "hogares");
     barrasH(cv("asent"), (F.asentamientos || []).slice(0, 10).map(a => ({ nombre: a.nombre, valor: a.poblacion, marca: TB.aid !== "territorio" && String(a.id) === String(TB.aid) })), "personas");
     piramide(cv("piramide"), F.piramide, ley("piramide"));
     histograma(cv("riqueza"), F.dinero || [], { u: "$", color: CAT[0], log: true });
@@ -180,8 +187,8 @@
     else vacio(cv("bancos"), "No hay bancos abiertos");
     const sl = F.salidas || [];
     barrasH(cv("salidas"), sl.map(x => ({ nombre: x.nombre, valor: x.carga_t })), "t/año");
-    lineas(cv("oficios"), [["mineros", "Mineros", CAT[3]], ["pescadores", "Pescadores", CAT[0]], ["arrieros", "Arrieros", CAT[1]], ["bogas", "Bogas", CAT[2]], ["prestamistas", "Prestamistas", CAT[6]]]
-      .map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "hogares" })), { ley: ley("oficios") });
+    if (serie("medio_finca").v.length) apiladas(cv("oficios"), MEDIOS.map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "hogares" })), ley("oficios"));
+    lineas(cv("prestamistas"), [{ nombre: "Hogares prestamistas", ...serie("prestamistas"), color: CAT[6], u: "hogares" }], { ley: ley("prestamistas") });
     lineas(cv("fletes"), [{ nombre: "Factor del flete (× referencia)", ...serie("factor_flete"), color: CAT[1], u: "×" },
                           { nombre: "Factor del flete por el agua", ...serie("factor_flete_agua"), color: CAT[2], u: "×" },
                           { nombre: "Costo medio a la puerta ($/kg × 100)", t: serie("costo_puerta_medio").t, v: serie("costo_puerta_medio").v.map(v => 100 * v), color: CAT[0], u: "¢/kg" }], { ley: ley("fletes") });

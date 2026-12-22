@@ -25,6 +25,7 @@ import math
 import numpy as np
 
 from territorio2 import SEM, _miles
+from territorio4 import MEDIOS, medio_de
 from territorio6 import CUPO_HA, CUPO_FRAC, CUPO_BASE, FIADO_MAX, MORA_EMBARGO, EMBARGO_MIN, TASA_MES
 
 I_REF_MEDIA = 0.06              # tasa de referencia del banco central, anual
@@ -64,6 +65,12 @@ class Fase8:
         self.banca_v = 2
 
     def _migrar_fase8(self):
+        if getattr(self, "banca_v", 0) >= 1:              # series que se van sumando (de qué viven los hogares...)
+            n = len(self.series.get("semana", []))
+            for e in self._series_fase8():
+                if e["id"] not in self.series:
+                    self.catalogo.append(e)
+                    self.series[e["id"]] = [0.0] * n
         if getattr(self, "banca_v", 0) == 1:              # fase 8.2: series nuevas del mercado de capitales
             n = len(self.series.get("semana", []))
             for e in self._series_fase8():
@@ -711,10 +718,11 @@ class Fase8:
                 _, h, x, y, fr = mejor
                 usadas.add(h.id)
                 out.append({"tipo": "banco", "x": x, "y": y, "fx": fr[0], "fy": fr[1], "casa": h.id, "nombre": b["nombre"],
-                            "estado": b["tipo"] == "estado"})
+                            "estado": b["tipo"] == "estado", "id": b["id"]})
             else:
                 out.append({"tipo": "banco", "x": (b["j"] + 0.5) * self.dx / 1000 + 0.02, "y": (b["i"] + 0.5) * self.dx / 1000,
-                            "fx": -1.0, "fy": 0.0, "casa": None, "nombre": b["nombre"], "estado": b["tipo"] == "estado"})
+                            "fx": -1.0, "fy": 0.0, "casa": None, "nombre": b["nombre"], "estado": b["tipo"] == "estado",
+                            "id": b["id"]})
         return out
 
     def bancos_foto(self):
@@ -754,11 +762,21 @@ class Fase8:
                 s("quiebras", "Quiebras de bancos", "número", g, "Bancos que han quebrado desde el comienzo."),
                 s("tasa_afuera", "Tasa de colocación afuera", "% anual", g, "Lo que gana un banco colocando su plata fuera del territorio (la referencia menos 3 puntos)."),
                 s("credito_no_atendido", "Crédito pedido que nadie atendió", "%", g, "Parte de lo que pidieron los hogares (dentro de lo que podían respaldar) que ningún banco ni prestamista prestó."),
-                s("prestamos_caja_pct", "Préstamos de la caja frente a sus depósitos", "%", g, "Cuánto presta la caja del Estado en la zona por cada 100 pesos de depósitos (debe llegar a 40).")]
+                s("prestamos_caja_pct", "Préstamos de la caja frente a sus depósitos", "%", g, "Cuánto presta la caja del Estado en la zona por cada 100 pesos de depósitos (debe llegar a 40).")] + \
+            [s(k, f"Hogares que viven de: {n.lower()}", "hogares", "Población",
+               "Hogares cuyo medio principal de vida es este (la misma clasificación que la gráfica de hoy en el tablero).")
+             for k, n in MEDIOS]
 
     def _registrar_fase8(self, put):
         if getattr(self, "banca_v", 0) < 1 or "bancos" not in self.series:
             return
+        if "medio_finca" in self.series:                  # de qué viven los hogares (cada semana)
+            cuenta = {k: 0 for k, _ in MEDIOS}
+            for h in self.hogares.values():
+                if h.vivo:
+                    cuenta[medio_de(h, sum(self.lotes[l].ha for l in h.lotes if l in self.lotes))] += 1
+            for k, v in cuenta.items():
+                put(k, v)
         if self.semana % 4 != 0 and hasattr(self, "_f8"):
             for k, v in self._f8.items():
                 put(k, v)

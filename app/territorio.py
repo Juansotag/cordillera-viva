@@ -27,6 +27,7 @@ import territorio5 as T5
 import territorio6 as T6
 import territorio7 as T7
 import territorio8 as T8
+import territorio9 as T9
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SEM_ANIO = 52
@@ -150,7 +151,7 @@ class Hogar:
         self.boga = False
 
 
-class Partida(T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
+class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
     """Estado completo de una partida. Se avanza con paso(); todo lo aleatorio sale de self.rng (repetible)."""
     _ESTACION = ESTACION
 
@@ -2152,7 +2153,8 @@ class Partida(T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fas
                     "minero": T2.MINERALES[self.yacimientos[h.minero]["tipo"]][2] if getattr(h, "minero", None) is not None else None,
                     "lotes": lotes, "x": x_, "y": y_, "cerca_de": cerca["nombre"] if cerca else None,
                     "despensa": {self.E["bienes"][g]["nombre"]: round(q, 1) for g, q in h.despensa.items() if q > 0.5},
-                    "historia": [{"semana": s, "texto": t} for s, t in h.historia[-30:]]}
+                    "historia": [{"semana": s, "texto": t} for s, t in h.historia[-30:]],
+                    **(self.hogar_extra(h) if hasattr(self, "hogar_extra") else {})}
         if tipo == "persona":
             p = int(ident)
             if p < 0 or p >= len(self.p_nombre):
@@ -2193,6 +2195,8 @@ class Partida(T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fas
                     "camino": T2.NIVELES_CAMINO[a.get("camino", 0)] or None, "estacion_tren": bool(a.get("estacion")),
                     "usos_ha": {k: round(v, 1) for k, v in sorted(ha.items(), key=lambda kv: -kv[1])},
                     "historia": [{"semana": s, "texto": t} for s, t in a["historia"]]}
+        if hasattr(self, "ficha_extra"):
+            return self.ficha_extra(tipo, ident)
         return None
 
 

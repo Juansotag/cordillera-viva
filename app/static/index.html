@@ -264,6 +264,10 @@ canvas#perfil { width: 100%; height: 140px; margin-top: 12px; border: 1px solid 
 .fila-sonido .interruptor { white-space: nowrap; padding-bottom: 4px; }
 .fila-sonido > label:last-child { flex: 1; }
 .v3d .hud .hud-aviso { color: #a02a1c; font-weight: 600; }
+.v3d .ficha3d { position: absolute; right: 14px; top: 14px; width: min(360px, 45%); max-height: calc(100% - 250px); min-height: 120px; overflow: auto;
+  background: rgba(250, 251, 249, .96); border: 1px solid var(--filete); border-radius: var(--r); box-shadow: 0 2px 10px rgba(0, 0, 0, .3); z-index: 5; }
+.v3d .ficha3d .cerrar { position: sticky; top: 4px; float: right; margin: 4px 6px 0 0; border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--tinta); }
+.v3d .ficha3d .lote3d { background: #f3ead2; border-radius: var(--r); padding: 6px 9px; margin: 0 0 10px; font-size: 13px; }
 .v3d .minimapa { position: absolute; right: 14px; bottom: 14px; width: 200px; height: 200px; border-radius: 50%;
   border: 2px solid rgba(250, 251, 249, .92); box-shadow: 0 1px 6px rgba(0, 0, 0, .4); background: #1d2320; cursor: zoom-in; }
 .v3d .mira { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
@@ -471,6 +475,7 @@ dialog .acciones { justify-content: flex-end; }
           <div class="mira" id="mira3d" hidden></div>
           <div class="hud" id="hud3d" hidden></div>
           <canvas class="minimapa" id="mini3d" width="400" height="400" hidden title="Minimapa: clic para cambiar el alcance"></canvas>
+          <aside class="ficha3d" id="ficha3d" hidden><button class="cerrar" id="ficha3d_x" title="Cerrar (Esc)">×</button><div class="ter-ficha" id="ficha3d_c"></div></aside>
         </div>
       </div>
       <div class="margen" id="margen" hidden>
@@ -965,6 +970,12 @@ dialog .acciones { justify-content: flex-end; }
         <li><b>Avanza el tiempo</b> con las velocidades. La partida corre en el servidor: puedes cerrar la página y volver. Pausar guarda la partida.</li>
         <li><b>Lee lo que pasa</b> en las noticias, en el mapa (uso, caminos, senderos, pueblos, riesgos) y en las series de tiempo. Arriba a la izquierda del mapa, <b>Capas</b> prende o apaga los senderos, los puertos y entradas, las minas y los servicios públicos con los bancos; la leyenda de abajo explica cada ícono. El botón de descarga arma un compendio con todas las series, las noticias, los eventos y los asentamientos.</li>
       </ol>
+      <h3>Mirar por dentro: familias, edificios y obras</h3>
+      <p>La pestaña <b>Familias</b> del panel derecho es una tabla con todos los hogares: pueblo, personas, de qué viven, riqueza, efectivo, ahorro, deuda (con los meses de mora entre paréntesis), ingreso semanal, carga que sacan al año, tierra, lotes, reses y mulas. El signo $ junto al apellido marca a los que también prestan plata. La <b>riqueza</b> es efectivo más ahorro menos deuda, más las reses a la mitad del precio de afuera. Un clic en una columna ordena la tabla; el buscador filtra por familia, pueblo u oficio, y el botón CSV la descarga como se ve. Con <b>Pintar en el mapa</b>, cada casa toma un color según la columna por la que ordenas, de azul (poco) a rojo (mucho), por cuantiles: así se ve dónde viven los ricos, los endeudados o los que más producen.</p>
+      <p>Un clic en una fila (o en una casa pintada) abre la <b>ficha de la familia</b> y marca en rojo su casa y las celdas de sus lotes. La ficha trae además de qué viven, su efectivo, su cuenta (en qué banco), su deuda (con quién, a qué tasa y si está en mora), si presta plata y a quiénes, su ingreso, su carga, su tierra y sus animales.</p>
+      <p>En el mapa, un clic sobre un ícono abre su ficha: la <b>escuela</b> con sus alumnos (los niños de 6 a 14 años a menos de 2,5 km que no tienen otra escuela más cerca), el <b>puesto de salud</b> o el <b>hospital</b> con las familias que atiende y sus enfermos y heridos (salud por debajo de 0,45), la <b>cárcel</b> con sus presos, por qué están y cuándo salen, la <b>policía</b> o la inspección con las familias que cuida y los delitos del último mes, la <b>alcaldía</b> con el tesoro y la deuda del municipio, cada <b>banco</b> con sus préstamos uno por uno y sus ahorradores, cada <b>mina</b> con sus familias mineras, su ley, lo extraído y el flete a la puerta, y los <b>puertos, muelles y embarcaderos</b>.</p>
+      <p>En la <b>vista 3D</b> de la partida, de pájaro o en primera persona, un clic (sin arrastrar) sobre una casa, un edificio, un banco, un muelle, una mina o un lote abre la misma ficha en un recuadro arriba a la derecha. En un lote sembrado muestra qué tiene y de qué familia es. Los enlaces de la ficha llevan a otras fichas, y «Mirar desde arriba» o «Ir allá» mueve la cámara. Esc cierra el recuadro.</p>
+      <p>En el tablero, «De qué viven los hogares hoy» y «De qué viven los hogares, en el tiempo» usan las mismas nueve categorías y los mismos colores: cada hogar cuenta una vez, por su medio principal, en este orden de prioridad: minería, pesca, boga, ganado (5 reses o más), finca con arriería, finca, arriería, jornal y sin tierra ni trabajo. Prestar plata es un oficio de más, no un medio de vida, así que va en su propia gráfica. En las partidas que ya existían, la serie en el tiempo empieza en cero hasta el día en que se abren con esta versión.</p>
       <p>Las partidas grandes pesan mucho en disco (un mapa de 40 × 20 km puede pasar de 800 MB) y tardan minutos en cargar la primera vez que se abren después de reiniciar el programa. Mientras carga, las demás consultas esperan esa misma carga.</p>
 
       <h2 id="g-pob-puerta">La puerta, el borde y la frontera</h2>
@@ -1062,6 +1073,7 @@ dialog .acciones { justify-content: flex-end; }
 
       <h2 id="g-pob-senderos">Senderos de las casas</h2>
       <p>Cada casa a menos de 1,5 km de un camino tiene un sendero hasta él: el camino de costo mínimo en una malla de unos 20 m que sube por lo menos empinado, evita el agua, las casas de otros y los cascos urbanos. Un sendero puede llegar al camino por el sendero de un vecino, si así sale más barato, como se van juntando los caminos de herradura; su costo es el tramo propio más lo que le falta al sendero del vecino hasta el camino. La punta de cada sendero se pega al camino o al sendero al que llega. Un sendero pisado cuesta 0,8 de lo que costaría el monte. Las casas a más de 1,5 km salen directamente por el monte.</p>
+      <p>En 3D, los muelles y los puertos salen de la orilla hacia el agua: un andén en tierra hasta donde empieza el agua y, desde ahí, el tablero sobre pilotes a un metro sobre el agua. El muelle del municipio se mete hasta 32 m (con cabeza en T y bodega), el embarcadero de los vecinos hasta 16 m, el puerto fluvial hasta 50 m y el marítimo hasta 80 m. En un río angosto el muelle llega como mucho al 35 a 45 % del ancho, para no taparlo.</p>
       <p>Las <b>minas abiertas</b> y los <b>muelles y embarcaderos</b> también tienen su sendero al camino, hecho igual (y que se puede juntar con el de una casa vecina). El mineral sale de la bocamina por ese sendero: lo que se le paga al minero es el precio de afuera menos el flete desde la mina hasta la puerta, no desde su casa, y su carga entra a la red por ahí. Los senderos se ven a cualquier zoom: en el mapa del Poblamiento como una línea fina color tierra (punteada de cerca) y en la vista 3D, de lejos, como una línea color tierra clara.</p>
       <p>Cuando cambia un camino, una casa se muda o se rehace el sendero de un vecino, los senderos afectados se recalculan en los meses siguientes (hasta 150 por mes).</p>
 
@@ -6387,17 +6399,14 @@ function geometriaCasas() {
   const pilotes = (M, a0, a1, b0, b1, paso, h) => {             // pilotes bajo una plataforma sobre el agua
     for (let a = a0; a <= a1 + 0.01; a += paso) for (const b of [b0, b1]) caja(M, MADERA, a - 0.15, a + 0.15, b - 0.15, b + 0.15, -4, h);
   };
-  const muelleDe = (M, largo, ancho, alto, col = MADERA) => {   // tablero sobre pilotes que sale hacia +a
-    pilotes(M, 2, largo, -ancho / 2 + 0.2, ancho / 2 - 0.2, 3, alto);
-    caja(M, col, 0, largo, -ancho / 2, ancho / 2, alto, alto + 0.25);
-  };
-  const barco = (M, a, b, L, W, tipo) => {                      // casco y cubierta; vapor con chimenea, champán con techo de palma
-    caja(M, CASCO_B, a - L / 2, a + L / 2, b - W / 2, b + W / 2, -0.8, 0.9);
-    caja(M, ROJO_B, a - L / 2, a + L / 2, b - W / 2 - 0.02, b + W / 2 + 0.02, -0.8, -0.3);
-    if (tipo === "champan") { techo(M, PAJA, a - L * 0.35, a + L * 0.3, b - W / 2 + 0.2, b + W / 2 - 0.2, 0.9, 1.0, 0.1); return; }
-    caja(M, BLANCO_O, a - L * 0.25, a + L * 0.2, b - W * 0.35, b + W * 0.35, 0.9, 3.0);
-    if (tipo === "barco") caja(M, BLANCO_O, a - L * 0.15, a + L * 0.05, b - W * 0.25, b + W * 0.25, 3.0, 4.6);
-    caja(M, NEGRO, a - L * 0.05, a + L * 0.05, b - 0.4, b + 0.4, 3.0, tipo === "barco" ? 7.5 : 6.0);   // chimenea
+  // muelle: un andén en tierra desde 'a0' hasta la orilla ('orilla', donde empieza el agua) y el tablero sobre pilotes que
+  // se mete en el agua hasta 'fin', a la altura 'hT' (relativa al suelo del sitio: queda 1 m sobre el agua)
+  const muelleDe = (M, a0, orilla, fin, ancho, hT, col = MADERA) => {
+    if (orilla > a0) caja(M, col, a0, orilla + 0.5, -ancho / 2, ancho / 2, 0.1, 0.35);
+    for (let a = orilla + 1.5; a <= fin + 0.01; a += 3)
+      for (const b of [-ancho / 2 + 0.2, ancho / 2 - 0.2]) caja(M, MADERA, a - 0.18, a + 0.18, b - 0.18, b + 0.18, hT - 7, hT);
+    caja(M, col, orilla, fin, -ancho / 2, ancho / 2, hT, hT + 0.3);
+    for (const b of [-ancho / 2, ancho / 2]) for (let a = orilla + 2; a <= fin; a += 6) caja(M, MADERA, a - 0.25, a + 0.25, b - 0.25, b + 0.25, hT + 0.3, hT + 0.9);  // bitas
   };
   function obra(o, id) {
     // el ángulo viene en el plano del mapa (y hacia el norte); en el mundo 3D el norte es -Z: se invierte
@@ -6405,8 +6414,21 @@ function geometriaCasas() {
     // cada vértice sigue el terreno (en una ladera los rieles y los montones no quedan flotando); en los puertos y
     // muelles solo la parte en tierra (a < 0): el tablero sobre el agua va plano
     const agua_ = String(o.tipo).startsWith("puerto") || o.tipo === "muelle";
+    // dónde empieza el agua mirando hacia el frente, su nivel y qué tan ancha es: el muelle se mete hasta allá
+    let orilla = 0, hT = 1.0, anchoAgua = 400;
+    if (agua_) {
+      const ux = Math.cos(o.ang || 0), uy = Math.sin(o.ang || 0);
+      let d0 = null, wl = null, d1 = null;
+      for (let d = 0; d <= 500; d += 2) {
+        const w = enAguaF(o.x + ux * d / 1000, o.y + uy * d / 1000);
+        if (Number.isFinite(w)) { if (d0 == null) { d0 = d; wl = w; } }
+        else if (d0 != null) { d1 = d; break; }
+        if (d0 == null && d > 160) break;
+      }
+      if (d0 != null) { orilla = Math.max(0, d0 - 1); hT = wl - h0 + 1.0; anchoAgua = (d1 ?? d0 + 500) - d0; }
+    }
     const M = (a, b, h) => {
-      if (agua_ && a >= 0) return M0(a, b, h);
+      if (agua_ && a >= orilla) return M0(a, b, h);
       const P = M0(a, b, 0), xy = kmDeMundo(P[0], P[2]), z = alturaEn(xy[0], xy[1]);
       return M0(a, b, h + (Number.isFinite(z) ? z - h0 : 0));
     };
@@ -6448,11 +6470,11 @@ function geometriaCasas() {
       }
       case "puerto_mar":
       case "puerto_rio": {                                       // muelle sobre pilotes, bodegas, grúa y el barco o vapor
-        const mar = o.tipo === "puerto_mar", L = mar ? 40 : 26, W = mar ? 7 : 5;
-        muelleDe(M, L, W, 1.3, mar ? CONCRETO : MADERA);
-        caja(M, mar ? CONCRETO : MADERA, L - 1, L, -W / 2 - 6, W / 2 + 6, 1.3, 1.55);                // cabeza en T
-        pilotes(M, L - 1, L, -W / 2 - 6, W / 2 + 6, 1, 1.3);
-        barco(M, L - 6, W / 2 + 6 + (mar ? 4.5 : 3), mar ? 26 : 18, mar ? 8 : 5, mar ? "barco" : "vapor");
+        const mar = o.tipo === "puerto_mar", W = mar ? 10 : 7, L = orilla + Math.max(14, Math.min(mar ? 80 : 50, anchoAgua * 0.45));
+        const colM = mar ? CONCRETO : MADERA;
+        muelleDe(M, -3, orilla, L, W, hT, colM);
+        caja(M, colM, L - 4, L, -W / 2 - 12, W / 2 + 12, hT, hT + 0.3);                              // cabeza en T, donde atracan
+        for (let a = L - 3; a <= L; a += 3) for (let b = -W / 2 - 11.5; b <= W / 2 + 11.5; b += 4) caja(M, MADERA, a - 0.2, a + 0.2, b - 0.2, b + 0.2, hT - 7, hT);
         const nb = mar ? 2 : 1;
         for (let k_ = 0; k_ < nb; k_++) {
           const b0 = -8 - k_ * 14;
@@ -6460,20 +6482,21 @@ function geometriaCasas() {
           vano(M, [0.30, 0.22, 0.15], -13, 4, 0, 4, b0 - 11 < -W ? b0 : b0);
         }
         if (mar) {                                                // grúa
-          caja(M, [0.85, 0.65, 0.10], L - 8, L - 7, -1.2, -0.2, 1.5, 14); caja(M, [0.85, 0.65, 0.10], L - 8, L + 6, -0.9, -0.5, 13, 13.8);
+          caja(M, [0.85, 0.65, 0.10], L - 8, L - 7, -1.2, -0.2, hT + 0.3, hT + 14); caja(M, [0.85, 0.65, 0.10], L - 8, L + 6, -0.9, -0.5, hT + 13, hT + 13.8);
         }
-        for (let k_ = 0; k_ < 6; k_++) caja(M, [0.55, 0.40, 0.25], 4 + k_ * 2.4, 5.6 + k_ * 2.4, -1.6, -0.2, 1.55, 2.6);   // bultos
+        for (let k_ = 0; k_ < 6; k_++) caja(M, [0.55, 0.40, 0.25], orilla + 4 + k_ * 2.4, orilla + 5.6 + k_ * 2.4, -W / 2 + 0.4, -W / 2 + 1.8, hT + 0.3, hT + 1.4);   // bultos
         return;
       }
-      case "muelle": {                                           // muelle pequeño con su bodega y un champán o una lancha
-        if (o.chico) {                                           // embarcadero de los vecinos: tablones y un champán
-          muelleDe(M, 7, 2.2, 0.8);
-          barco(M, 5, 2.8, 9, 2.0, "champan");
+      case "muelle": {                                           // muelle del municipio (con su bodega) o embarcadero de los vecinos
+        if (o.chico) {                                           // embarcadero: tablones angostos que se meten un trecho
+          const L = orilla + Math.max(8, Math.min(16, anchoAgua * 0.35));
+          muelleDe(M, -2, orilla, L, 2.6, hT);
           return;
         }
-        muelleDe(M, 12, 3, 1.0);
-        caja(M, TABLA, -7, -2, -3, 1, -0.4, 2.6); techo(M, ZINC_OX, -7, -2, -3, 1, 2.6, 0.9, 0.3);
-        barco(M, 9, 3.6, o.clase >= 3 ? 12 : 11, o.clase >= 3 ? 3.6 : 2.4, o.clase >= 3 ? "vapor" : "champan");
+        const L = orilla + Math.max(12, Math.min(32, anchoAgua * 0.4));
+        muelleDe(M, -4, orilla, L, 4.2, hT);
+        caja(M, MADERA, L - 3, L, -6, 6, hT, hT + 0.3);                                               // cabeza en T
+        caja(M, TABLA, -10, -4, -4, 2, -0.4, 2.8); techo(M, ZINC_OX, -10, -4, -4, 2, 2.8, 0.9, 0.3);  // bodega
         return;
       }
       case "mina_oro": {                                         // cambuche, canalón hacia el río y montones de grava
@@ -7406,6 +7429,7 @@ function dibujar3D() {
   {
     const nz = v => { const l = Math.hypot(...v); return v.map(x => x / l); }, cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const F_ = nz([mira[0] - ojo[0], mira[1] - ojo[1], mira[2] - ojo[2]]), R_ = nz(cr(F_, [0, 1, 0])), U_ = cr(R_, F_);
+    G3.camInfo = { ojo, F: F_, R: R_, U: U_, tanF: Math.tan(fov / 2), asp: c.width / c.height };    // para el clic sobre el terreno
     gl.useProgram(G3.progCielo); const uc = n => gl.getUniformLocation(G3.progCielo, n);
     gl.uniform3fv(uc("camR"), R_); gl.uniform3fv(uc("camU"), U_); gl.uniform3fv(uc("camF"), F_);
     gl.uniform1f(uc("tanF"), Math.tan(fov / 2)); gl.uniform1f(uc("asp"), c.width / c.height); gl.uniform1f(uc("dia"), C3.dia);
@@ -7875,6 +7899,71 @@ function minimapaFP(x, y, yaw, Rfijo) {
   g.font = "22px system-ui, sans-serif"; g.fillText(R >= 1 ? `${fmt(R, 1)} km` : `${fmt(R * 1000)} m`, N / 2, N - 18);
   g.restore();
 }
+// ------------------------------------------------------------ clic en una casa, un edificio, una obra o un lote (con una partida)
+function rayoTerreno(cx, cy) {
+  const I = G3.camInfo; if (!I) return null;
+  const r = $("c3d").getBoundingClientRect(), nx = (cx - r.left) / r.width * 2 - 1, ny = 1 - (cy - r.top) / r.height * 2;
+  let d = [0, 1, 2].map(k => I.F[k] + I.R[k] * nx * I.tanF * I.asp + I.U[k] * ny * I.tanF);
+  const l = Math.hypot(...d); d = d.map(v => v / l);
+  const alto = (X, Z) => { const [x, y] = kmDeMundo(X, Z); return (alturaEn(x, y) - nm3()) * k3(); };
+  const m = metro3(), lejos = 40000 * m;
+  let t = 0, p = I.ojo, prev = 0;
+  for (let n = 0; n < 6000 && t < lejos; n++) {
+    p = [I.ojo[0] + d[0] * t, I.ojo[1] + d[1] * t, I.ojo[2] + d[2] * t];
+    const sobre = p[1] - alto(p[0], p[2]);
+    if (sobre <= 0) {                                       // cruzó el suelo: se afina entre el paso anterior y este
+      let a = prev, b = t;
+      for (let k = 0; k < 18; k++) { const mt = (a + b) / 2, q = [I.ojo[0] + d[0] * mt, I.ojo[1] + d[1] * mt, I.ojo[2] + d[2] * mt]; (q[1] - alto(q[0], q[2]) > 0) ? a = mt : b = mt; }
+      const q = [I.ojo[0] + d[0] * b, 0, I.ojo[2] + d[2] * b];
+      return kmDeMundo(q[0], q[2]);
+    }
+    prev = t; t += Math.max(1.5 * m, Math.min(200 * m, sobre * 0.4));
+  }
+  return null;
+}
+async function pedirFicha3D(tipo, id, x, y, extra) {
+  const P3 = window.PARTIDA3D; if (!P3) return;
+  const qs = new URLSearchParams({ tipo }); if (id != null) qs.set("id", id); if (x != null) { qs.set("x", x); qs.set("y", y); }
+  const caja = $("ficha3d"), cuerpo = $("ficha3d_c");
+  caja.hidden = false; cuerpo.innerHTML = `<p class="nota">Buscando…</p>`;
+  let f;
+  try { const r = await fetch(`/api/territorio/${P3.mid}/${P3.pid}/ficha?${qs}`); f = await r.json(); if (!r.ok) throw new Error(f.error || r.statusText); }
+  catch (e) { cuerpo.innerHTML = `<p class="nota">${esc(e.message)}</p>`; return; }
+  if (f.tipo === "celda" && f.hogar != null && f.lote) {   // un lote: se muestra la familia, con el lote arriba
+    const lote = f.lote;
+    return pedirFicha3D("hogar", f.hogar, null, null, `<div class="lote3d"><b>Lote de ${esc(lote.cultivo || "monte")}</b> · ${esc(lote.estado)} · ${fmt(lote.ha, 2)} ha. Es de esta familia:</div>`);
+  }
+  if (f.tipo === "celda" && f.hogar != null && !f.lote) return pedirFicha3D("hogar", f.hogar, null, null, "");
+  cuerpo.innerHTML = (extra || "") + (window.htmlFicha ? window.htmlFicha(f) : `<pre>${esc(JSON.stringify(f, null, 1))}</pre>`);
+  cuerpo.querySelectorAll("[data-ft]").forEach(a => a.onclick = () => pedirFicha3D(a.dataset.ft, a.dataset.fi));
+  cuerpo.querySelectorAll("[data-centrar]").forEach(a => {
+    a.textContent = G3.fp ? "Ir allá" : "Mirar desde arriba";
+    a.onclick = () => { const [x, y] = a.dataset.centrar.split(",").map(Number); irA3D(x, y); };
+  });
+  caja.scrollTop = 0;
+}
+function irA3D(x, y) {                                     // lleva la cámara (o al caminante) junto a ese punto
+  if (G3.fp) { G3.fp.x = wX(x) + 25 * metro3(); G3.fp.z = wZ(y) + 25 * metro3(); limitarFP(); }
+  else { G3.cam.obj = [wX(x), (alturaEn(x, y) - nm3()) * k3(), wZ(y)]; G3.cam.dist = Math.min(G3.cam.dist, 0.02); }
+  dibujar3D();
+}
+function clic3D(ev) {
+  const P3 = window.PARTIDA3D; if (!P3 || P3.mid !== sim || G3.sigue) return;
+  const xy = rayoTerreno(ev.clientX, ev.clientY); if (!xy) return;
+  const [x, y] = xy, cand = [];
+  const prueba = (ox, oy, radio, tipo, id) => { const d = Math.hypot(ox - x, oy - y); if (d < radio) cand.push({ s: d / radio, tipo, id }); };
+  for (const o of P3.obras || []) if (o.ref) prueba(o.x, o.y, o.tipo === "muelle" ? 0.04 : 0.03, "obra", o.ref);
+  for (const b of P3.bancos || []) if (b.id != null) prueba(b.x, b.y, 0.014, "banco", b.id);
+  for (const e of P3.edificios || []) {
+    if (e.tipo === "iglesia" || e.tipo === "capilla") { const pu = (P3.pueblos || []).find(p => p.id === e.asent); if (pu) prueba(e.x, e.y, 0.018, "pueblo", pu.id); }
+    else prueba(e.x, e.y, 0.016, "servicio", `${e.tipo}:${e.asent}`);
+  }
+  for (const c of P3.casas || []) prueba(c[0], c[1], 0.011, "hogar", c[3]);
+  cand.sort((a, b) => a.s - b.s);
+  if (cand.length) pedirFicha3D(cand[0].tipo, cand[0].id);
+  else pedirFicha3D("celda", null, x.toFixed(4), y.toFixed(4));
+}
+$("ficha3d_x").onclick = () => { $("ficha3d").hidden = true; };
 function hudFP() {
   const F = G3.fp, [x, y] = kmDeMundo(F.x, F.z), h = alturaEn(x, y), S = G3.sigue, v = S && S.vAct != null && !S.pausa ? S.vAct : velFP();
   const L = lugarFP(x, y);
@@ -8046,10 +8135,10 @@ window.addEventListener("resize", dibujar3D);
 {
   const c = $("c3d"); let a = null;
   c.addEventListener("contextmenu", ev => ev.preventDefault());
-  c.addEventListener("pointerdown", ev => { a = { x: ev.clientX, y: ev.clientY, mover: ev.button === 2 || ev.shiftKey }; c.setPointerCapture(ev.pointerId); c.classList.add("arrastrando"); c.focus(); });
+  c.addEventListener("pointerdown", ev => { a = { x: ev.clientX, y: ev.clientY, mover: ev.button === 2 || ev.shiftKey, tot: 0, boton: ev.button }; c.setPointerCapture(ev.pointerId); c.classList.add("arrastrando"); c.focus(); });
   c.addEventListener("pointermove", ev => {
     if (!a) return;
-    const dx = ev.clientX - a.x, dy = ev.clientY - a.y; a.x = ev.clientX; a.y = ev.clientY;
+    const dx = ev.clientX - a.x, dy = ev.clientY - a.y; a.x = ev.clientX; a.y = ev.clientY; a.tot += Math.abs(dx) + Math.abs(dy);
     if (G3.fp) {                                                     // mirar alrededor
       const F = G3.fp; F.pitch = Math.min(1.45, Math.max(-1.45, F.pitch - dy * 0.004));
       if (G3.sigue) { F.giro -= dx * 0.004; G3.mirando = true; return; }
@@ -8064,7 +8153,8 @@ window.addEventListener("resize", dibujar3D);
     dibujar3D();
   });
   const fin = () => { a = null; G3.mirando = false; c.classList.remove("arrastrando"); };
-  c.addEventListener("pointerup", fin); c.addEventListener("pointercancel", fin);
+  c.addEventListener("pointerup", ev => { const clic = a && a.tot < 5 && a.boton === 0; fin(); if (clic) clic3D(ev); });
+  c.addEventListener("pointercancel", fin);
   c.addEventListener("wheel", ev => {
     ev.preventDefault();
     if (G3.fp) { G3.fp.vel = Math.min(400, Math.max(0.5, G3.fp.vel * Math.exp(-ev.deltaY * 0.0015))); if (G3.sigue) { G3.velPropia = true; hudFP(); } }
@@ -8095,6 +8185,7 @@ window.addEventListener("resize", dibujar3D);
     G3.shift = ev.shiftKey;
     if (!G3.on || ev.target.closest?.("input:not([type=range]), select, textarea")) return;
     const k = ev.key.toLowerCase();
+    if (k === "escape" && !$("ficha3d").hidden) { $("ficha3d").hidden = true; return; }
     if (k === "escape" && G3.sigue) { pararRecorrido(); return; }
     if (k === "escape" && G3.fp && !document.fullscreenElement) { salirFP(); return; }
     if (G3.sigue && k === "c") { G3.fp.giro = 0; G3.fp.pitch = -0.05; G3.reencuadre = true; dibujar3D(); return; }

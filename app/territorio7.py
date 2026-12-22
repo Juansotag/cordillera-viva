@@ -731,21 +731,22 @@ class Fase7:
             if not str(p.get("tipo", "")).startswith("puerto"):
                 # el edificio va a un lado de la puerta (en la puerta misma empiezan las vías)
                 x, y = x - math.sin(ang) * 0.018, y + math.cos(ang) * 0.018
-            out.append({"tipo": p.get("tipo", "parada"), "x": x, "y": y, "ang": round(ang, 3), "nombre": p["nombre"]})
+            out.append({"tipo": p.get("tipo", "parada"), "x": x, "y": y, "ang": round(ang, 3), "nombre": p["nombre"],
+                        "ref": f"puerta{self.puertas.index(p)}"})
         if getattr(self, "muelle", None):
             mi = int(self.muelle["y"] * 1000 / self.dx)
             mj = int(self.muelle["x"] * 1000 / self.dx)
             out.append({"tipo": "muelle", "x": self.muelle["x"], "y": self.muelle["y"],
                         "ang": round(self._angulo_hacia(min(mi, self.ny - 1), min(mj, self.nx - 1), agua_nav), 3),
                         "clase": 3, "nombre": self.muelle.get("nombre")})
-        for n in getattr(self, "nodos_agua", []):
+        for k_n, n in enumerate(getattr(self, "nodos_agua", [])):
             s_ = n.get("sitio")
             if not s_ or n.get("estado") not in ("abierto", "construyendo"):
                 continue
             i, j = s_
             out.append({"tipo": "muelle", "x": (j + 0.5) * self.dx / 1000, "y": (i + 0.5) * self.dx / 1000,
                         "ang": round(self._angulo_hacia(i, j, agua_nav), 3), "clase": n.get("clase", 2),
-                        "chico": n.get("tipo") == "embarcadero"})
+                        "chico": n.get("tipo") == "embarcadero", "ref": f"agua{k_n}"})
         for y in getattr(self, "yacimientos", []):
             if not y.get("abierto"):
                 continue
@@ -758,7 +759,8 @@ class Fase7:
                 a, b = np.unravel_index(int(np.argmin(w)), w.shape)
                 ang = math.atan2(a + i0 - i, b + j0 - j)
             out.append({"tipo": f"mina_{y['tipo']}", "x": (j + 0.5) * self.dx / 1000, "y": (i + 0.5) * self.dx / 1000,
-                        "ang": round(ang, 3), "mineros": int(y.get("mineros", 0)), "id": int(y["id"])})
+                        "ang": round(ang, 3), "mineros": int(y.get("mineros", 0)), "id": int(y["id"]),
+                        "ref": f"mina{y['id']}"})
         return out
 
     # ------------------------------------------------------------------ series

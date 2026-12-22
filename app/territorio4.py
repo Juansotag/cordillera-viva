@@ -91,6 +91,34 @@ def _dist_segs(px, py, segs):
     return d.min(axis=1)
 
 
+# de qué vive cada hogar (la misma clasificación para la foto de hoy y para la serie en el tiempo)
+MEDIOS = [("medio_mineria", "Minería"), ("medio_pesca", "Pesca"), ("medio_boga", "Boga (carga por el agua)"),
+          ("medio_ganado", "Ganado"), ("medio_finca_arrieria", "Finca y arriería"), ("medio_finca", "Finca"),
+          ("medio_arrieria", "Arriería"), ("medio_jornal", "Jornal"), ("medio_sin", "Sin tierra ni trabajo")]
+
+
+NOMBRE_MEDIO = dict(MEDIOS)
+
+
+def medio_de(h, ha):
+    """Clave del medio principal de vida del hogar 'h' que tiene 'ha' hectáreas."""
+    if getattr(h, "minero", None) is not None:
+        return "medio_mineria"
+    if getattr(h, "pescador", False):
+        return "medio_pesca"
+    if getattr(h, "boga", False):
+        return "medio_boga"
+    if h.reses >= 5:
+        return "medio_ganado"
+    if ha > 0:
+        return "medio_finca_arrieria" if h.arriero else "medio_finca"
+    if h.arriero:
+        return "medio_arrieria"
+    if getattr(h, "contratado", 0) > 0:
+        return "medio_jornal"
+    return "medio_sin"
+
+
 class Fase4:
     # ------------------------------------------------------------------ inicio y migración
     def _init_fase4(self):
@@ -441,22 +469,7 @@ class Fase4:
         for h in hs:
             ha = sum(self.lotes[l].ha for l in h.lotes if l in self.lotes)
             fincas.append(round(ha, 2))
-            if getattr(h, "minero", None) is not None:
-                m = "Minería"
-            elif getattr(h, "pescador", False):
-                m = "Pesca"
-            elif getattr(h, "boga", False):
-                m = "Boga (carga por el agua)"
-            elif h.reses >= 5:
-                m = "Ganado"
-            elif ha > 0:
-                m = "Finca y arriería" if h.arriero else "Finca"
-            elif h.arriero:
-                m = "Arriería"
-            elif getattr(h, "contratado", 0) > 0:
-                m = "Jornal"
-            else:
-                m = "Sin tierra ni trabajo"
+            m = NOMBRE_MEDIO[medio_de(h, ha)]
             medios[m] = medios.get(m, 0) + 1
         pobs = []
         for a in self.asentamientos:

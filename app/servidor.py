@@ -2392,8 +2392,8 @@ def api_ter_vista3d(mid, pid):
         sedes = {b["casa"] for b in bancos if b.get("casa") is not None}
         if sedes:                                    # la casa donde funciona el banco se dibuja como el banco
             casas = [c_ for c_ in casas if c_[3] not in sedes]
-        servicios = [{"tipo": s["tipo"], "x": (s["j"] + 0.5) * p.dx / 1000, "y": (s["i"] + 0.5) * p.dx / 1000, "asent": s["asent"]}
-                     for s in getattr(p, "servicios", [])]
+        servicios = [{"tipo": s["tipo"], "x": (s["j"] + 0.5) * p.dx / 1000, "y": (s["i"] + 0.5) * p.dx / 1000, "asent": s["asent"], "k": k}
+                     for k, s in enumerate(getattr(p, "servicios", []))]
         pueblos = [{"id": a["id"], "x": (a["j"] + 0.5) * p.dx / 1000, "y": (a["i"] + 0.5) * p.dx / 1000, "nivel": a["nivel"],
                     "nombre": a["nombre"]} for a in p.asentamientos if a["vivo"]]
         f3 = p.vista_fase3()
@@ -2783,6 +2783,17 @@ def api_ter_ficha(mid, pid):
     if f is None:
         return jsonify(error="No encontré eso."), 404
     return jsonify(f)
+
+
+@app.get("/api/territorio/<mid>/<pid>/familias")
+def api_ter_familias(mid, pid):
+    c, err = _corredor(mid, pid)
+    if err:
+        return err
+    with c.lock:
+        filas = c.p.familias() if hasattr(c.p, "familias") else []
+        sem = c.p.semana
+    return jsonify({"semana": sem, "familias": filas})
 
 
 if __name__ == "__main__":

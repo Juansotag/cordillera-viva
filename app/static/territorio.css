@@ -166,3 +166,21 @@
 .tb-tip div { display: flex; gap: 6px; align-items: center; }
 .tb-tip i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
 @media (max-width: 980px) { .tb-rejilla { grid-template-columns: 1fr; } .tb-rejilla > * { grid-column: auto !important; } }
+
+/* tabla de las familias */
+.ter-fam { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.ter-fam-barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ter-fam-barra input[type=search] { flex: 1; min-width: 140px; padding: 5px 8px; border: 1px solid var(--filete); border-radius: var(--r); font: inherit; }
+.ter-fam-barra label { display: inline-flex; gap: 4px; align-items: center; font-size: 12.5px; white-space: nowrap; }
+.ter-fam .nota { margin: 0; font-size: 12px; }
+.ter-fam-escala { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--grafito); }
+.ter-fam-escala i { width: 120px; height: 9px; border-radius: 2px; background: linear-gradient(90deg, rgb(44,123,182), rgb(171,217,233), rgb(255,255,191), rgb(253,174,97), rgb(215,25,28)); }
+.ter-fam-tabla { overflow: auto; max-height: calc(100vh - 280px); border: 1px solid var(--filete); border-radius: var(--r); }
+.ter-fam-tabla table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ter-fam-tabla th { position: sticky; top: 0; background: #eef1ee; text-align: right; padding: 5px 7px; cursor: pointer; white-space: nowrap; font-weight: 600; border-bottom: 1px solid var(--filete); }
+.ter-fam-tabla th.asc::after { content: " ▲"; font-size: 9px; } .ter-fam-tabla th.desc::after { content: " ▼"; font-size: 9px; }
+.ter-fam-tabla td { padding: 4px 7px; text-align: right; white-space: nowrap; border-bottom: 1px solid #e6eae6; }
+.ter-fam-tabla th:nth-child(-n+2), .ter-fam-tabla td:nth-child(-n+2), .ter-fam-tabla th:nth-child(4), .ter-fam-tabla td:nth-child(4) { text-align: left; }
+.ter-fam-tabla th:first-child, .ter-fam-tabla td:first-child { position: sticky; left: 0; background: #fafbf9; z-index: 1; }
+.ter-fam-tabla th:first-child { z-index: 2; background: #eef1ee; }
+.ter-fam-tabla tbody tr { cursor: pointer; } .ter-fam-tabla tbody tr:hover td { background: #eef4f8; } .ter-fam-tabla tr.sel td { background: #fbe3df; }

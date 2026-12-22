@@ -1507,13 +1507,13 @@ class Fase2:
                   "nombre": MINERALES[y["tipo"]][2], "mineros": y["mineros"]} for y in self.yacimientos if y["descubierto"]]
         recientes = [e for e in self.eventos if self.semana - e["semana"] < 26 and e.get("x") is not None]
         serv = [{"tipo": s["tipo"], "nombre": SERVICIOS[s["tipo"]][0], "x": (s["j"] + 0.5) * self.dx / 1000,
-                 "y": (s["i"] + 0.5) * self.dx / 1000} for s in self.servicios]
+                 "y": (s["i"] + 0.5) * self.dx / 1000, "k": k} for k, s in enumerate(self.servicios)]
         return {"caminos": cam, "minas": minas, "eventos_recientes": recientes, "servicios": serv,
                 "municipio": self.municipio, "tren": bool(self.tren), "trazados": traz,
                 "senderos": self.senderos_xy() if hasattr(self, "senderos_xy") else [],
-                "obras": [{k: o[k] for k in ("tipo", "x", "y", "chico", "nombre") if k in o} for o in self.obras_vista()]
+                "obras": [{k: o[k] for k in ("tipo", "x", "y", "chico", "nombre", "ref") if k in o} for o in self.obras_vista()]
                 if hasattr(self, "obras_vista") else [],
-                "bancos": [{"x": b["x"], "y": b["y"], "nombre": b["nombre"]} for b in self.bancos_vista()] if hasattr(self, "bancos_vista") else [],
+                "bancos": [{"x": b["x"], "y": b["y"], "nombre": b["nombre"], "id": b["id"]} for b in self.bancos_vista()] if hasattr(self, "bancos_vista") else [],
                 "trazos_pendientes": len(getattr(self, "trazos_pendientes", []))}
 
     def riesgo(self):
