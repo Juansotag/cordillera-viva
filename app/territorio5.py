@@ -793,7 +793,7 @@ class Fase5:
                     self._noticia("caminos", f"Los vecinos terminan la primera trocha del territorio: {t.get('nombre') or ''} "
                                              f"({_miles(t['largo_km'], 1)} km, a punta de convite).", x, y)
                 else:
-                    self._noticia("caminos", f"Queda abierta la trocha {t.get('nombre') or ''} ({_miles(t['largo_km'], 1)} km).", x, y)
+                    self._noticia("caminos", f"Queda abierta la {t.get('nombre') or 'trocha'} ({_miles(t['largo_km'], 1)} km).", x, y)
 
     def _punto_red(self, x, y, c_ref=None):
         """El punto de la red (km) al que conviene llegar desde (x, y) km: el más cercano de los que quedan más cerca

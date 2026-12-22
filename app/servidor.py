@@ -2182,7 +2182,7 @@ def _corredor(mid, pid):
 
 def _cargar_corredor(mid, pid):
     carpeta = _carpeta_partida(mid, pid)
-    if not os.path.exists(os.path.join(carpeta, "partida.pkl")):
+    if not territorio.descomprimir_partida(carpeta):
         return None, (jsonify(error="Esa partida no existe."), 404)
     p = territorio.cargar_partida(carpeta)
     p.pid = pid                                      # la carpeta manda (una copia de otra partida trae el id de la original)

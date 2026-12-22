@@ -2473,7 +2473,21 @@ class Corredor:
                 raise
 
 
+def descomprimir_partida(carpeta):
+    """Una partida copiada comprimida (partida.pkl.gz, como los ejemplos) se descomprime la primera vez que se abre."""
+    pkl, gz = os.path.join(carpeta, "partida.pkl"), os.path.join(carpeta, "partida.pkl.gz")
+    if not os.path.exists(pkl) and os.path.exists(gz):
+        import gzip, shutil
+        tmp = pkl + ".gz.tmp"
+        with gzip.open(gz, "rb") as fi, open(tmp, "wb") as fo:
+            shutil.copyfileobj(fi, fo, 1 << 20)
+        os.replace(tmp, pkl)
+        os.remove(gz)
+    return os.path.exists(pkl)
+
+
 def cargar_partida(carpeta):
+    descomprimir_partida(carpeta)
     with open(os.path.join(carpeta, "partida.pkl"), "rb") as f:
         return pickle.load(f)
 
