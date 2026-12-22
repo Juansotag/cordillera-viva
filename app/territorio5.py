@@ -828,9 +828,9 @@ class Fase5:
                 x0, y0 = job["origen"]
                 self.red_bloqueo = [b for b in getattr(self, "red_bloqueo", []) if b[2] > self.semana] + [[x0, y0, self.semana + SEM]]
                 return
-            Q1 = np.asarray(xy, float)
-            if L0 - float(np.hypot(np.diff(Q1[:, 0]), np.diff(Q1[:, 1])).sum()) > 0.06:
-                r = None                                  # se recortó de verdad: el perfil del trazador ya no aplica
+            # el perfil del trazador se recorta al eje nuevo (o se hace con el terreno si no hubo trazador): así la vista
+            # 3D y el minimapa dibujan también las trochas recortadas o de la rejilla
+            r = self._ruta_de_eje(xy, r)
             # una trocha que da una vuelta enorme no la abre nadie: esa zona espera un año antes de volver a pedir
             Q = np.asarray(xy, float)
             L = float(np.hypot(np.diff(Q[:, 0]), np.diff(Q[:, 1])).sum())
@@ -838,6 +838,8 @@ class Fase5:
             if L > max(3.0 * recta, recta + 1.5):
                 self.red_bloqueo = [b for b in getattr(self, "red_bloqueo", []) if b[2] > self.semana] + [[xy[0][0], xy[0][1], self.semana + SEM]]
                 return
+        if r is None or not (r.get("perfil") or {}).get("z_terreno"):
+            r = self._ruta_de_eje(xy, r)                 # sin trazador: perfil del terreno (para el 3D y el minimapa)
         if tipo == "mejora":
             viejo = self.trazados.get(job.get("reemplaza"))
             nuevo = self._tramo_de(xy, job["nivel"], job.get("nombre"), viejo.get("tipo", "pueblo") if viejo else "pueblo", ruta=r)
@@ -867,6 +869,51 @@ class Fase5:
             self._noticia("caminos", f"Las familias de {job.get('nombre', 'la zona').replace('trocha de ', '')} empiezan a abrir una trocha "
                                      f"de {_miles(t['largo_km'], 1)} km: les tomará unos {_miles(t['jornales_tot'], 0)} jornales.", x, y)
 
+    def _ruta_de_eje(self, xy, vieja=None, desplazar_km=0.0):
+        """Ruta con perfil para un eje recortado, soldado o sin trazador (la que dibuja la vista 3D y el minimapa): la
+        rasante sigue el terreno, salvo donde sirve la de la ruta del trazador ('vieja', medida desde el mismo origen
+        corrido 'desplazar_km'), y conserva sus puentes y obras dentro del largo nuevo."""
+        Q = np.asarray(xy, float) * 1000.0
+        pts, d = [Q[0]], [0.0]
+        for a, b in zip(Q[:-1], Q[1:]):
+            L = float(math.hypot(*(b - a)))
+            n = max(1, int(math.ceil(L / max(self.dx, 5.0))))
+            for k in range(1, n + 1):
+                pts.append(a + (b - a) * k / n)
+                d.append(d[-1] + L / n)
+        pts, d = np.array(pts), np.array(d) / 1000.0
+        jj = np.clip((pts[:, 0] / self.dx).astype(int), 0, self.nx - 1)
+        ii = np.clip((pts[:, 1] / self.dx).astype(int), 0, self.ny - 1)
+        zt = np.asarray(self.z, float)[ii, jj]
+        z = zt.copy()
+        r = {}
+        if vieja and vieja.get("perfil") and vieja["perfil"].get("d_km"):
+            pv = vieja["perfil"]
+            dv = np.asarray(pv["d_km"], float) + desplazar_km
+            zv = np.asarray(pv.get("z") or pv.get("z_terreno"), float)
+            dentro = (d >= dv[0]) & (d <= dv[-1])
+            z[dentro] = np.interp(d[dentro], dv, zv)
+            r = {k: v for k, v in vieja.items() if k not in ("xy_km", "perfil", "estructuras", "puentes_km", "alcantarillas_km")}
+            fin = float(d[-1])
+            r["estructuras"] = [dict(e, d0_km=round(e["d0_km"] + desplazar_km, 4), d1_km=round(e["d1_km"] + desplazar_km, 4))
+                                for e in vieja.get("estructuras", []) if e["d1_km"] + desplazar_km <= fin]
+            r["puentes_km"] = [[round(a + desplazar_km, 4), round(b + desplazar_km, 4)] for a, b in vieja.get("puentes_km", [])
+                               if b + desplazar_km <= fin]
+            r["alcantarillas_km"] = [[round(q[0] + desplazar_km, 4), round(q[1] + desplazar_km, 4)] + list(q[2:])
+                                     for q in vieja.get("alcantarillas_km", []) if q[1] + desplazar_km <= fin]
+            r["puentes"] = len(r["puentes_km"])
+        else:
+            r = {"metodo": "optima", "factible": True, "estructuras": [], "puentes_km": [], "alcantarillas_km": [], "puentes": 0,
+                 "tuneles": 0, "alcantarillas": 0, "puentes_v": vieja.get("puentes_v") if vieja else None}
+        dz = np.diff(z)
+        r.update({"xy_km": np.round(pts / 1000.0, 4).tolist(),
+                  "perfil": {"d_km": np.round(d, 4).tolist(), "z": np.round(z, 2).tolist(), "z_terreno": np.round(zt, 2).tolist()},
+                  "largo_km": round(float(d[-1]), 4), "subida_m": round(float(dz[dz > 0].sum()), 2),
+                  "bajada_m": round(float(-dz[dz < 0].sum()), 2)})
+        if r.get("puentes_v") is None:
+            r.pop("puentes_v", None)
+        return r
+
     def _soldar_puntas(self, tid):
         """Pega las puntas sueltas: las del camino 'tid' al camino más cercano, y las de los demás a 'tid', si quedan a
         menos de max(3 celdas, EMPALME_M). Así un camino nuevo o retrazado (una mejora) no deja huecos de unos metros."""
@@ -888,9 +935,12 @@ class Fase5:
             q = int(np.argmin(d))
             return float(d[q]), [round(float(X[q, 0]), 4), round(float(X[q, 1]), 4)]
 
-        def pegar(xy, extremo, punto):
+        corrido = {}
+
+        def pegar(xy, extremo, punto, k_):
             if extremo == 0:
                 if xy[0] != punto:
+                    corrido[k_] = corrido.get(k_, 0.0) + math.hypot(xy[0][0] - punto[0], xy[0][1] - punto[1])
                     xy.insert(0, punto)
             elif xy[-1] != punto:
                 xy.append(punto)
@@ -903,13 +953,13 @@ class Fase5:
                 if 1e-4 < d <= R and (mejor is None or d < mejor[0]):
                     mejor = (d, X)
             if mejor:
-                pegar(t["xy"], extremo, mejor[1])
+                pegar(t["xy"], extremo, mejor[1], tid)
                 cambiados.add(tid)
         for k, v in vivos.items():                        # las puntas de los demás que quedaron cerca de este
             for extremo in (0, -1):
                 d, X = cerca(v["xy"][extremo], t["xy"])
                 if 1e-4 < d <= R:
-                    pegar(v["xy"], extremo, X)
+                    pegar(v["xy"], extremo, X, k)
                     cambiados.add(k)
         abierto = False
         for k in cambiados:                               # largo, pendiente y aristas con el eje soldado
@@ -917,6 +967,7 @@ class Fase5:
             v["aristas"], largo, subida = self._aristas_de(v["xy"])
             v["largo_km"] = round(largo, 3)
             v["pend"] = round(subida / max(largo * 1000, 1.0), 4)
+            v["ruta"] = self._ruta_de_eje(v["xy"], v.get("ruta"), corrido.get(k, 0.0))
             abierto |= v.get("estado", "abierto") == "abierto"
         if abierto:
             self._red_cambio()

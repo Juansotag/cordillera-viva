@@ -284,6 +284,12 @@ class Fase4:
                 for s_ in getattr(self, "senderos_h", {}).values():
                     s_["sucio"] = True
                 self.soldado_v = 1
+            if getattr(self, "perfil_v", 0) < 1:         # caminos sin perfil (recortados o de la rejilla): se les hace
+                for t_ in getattr(self, "trazados", {}).values():   # con el terreno, para que el 3D y el minimapa los dibujen
+                    ru_ = t_.get("ruta") or {}
+                    if t_.get("xy") and len(t_["xy"]) >= 2 and not (ru_.get("perfil") or {}).get("z_terreno"):
+                        t_["ruta"] = self._ruta_de_eje(t_["xy"], ru_ or None)
+                self.perfil_v = 1
         if getattr(self, "lotes_v", 1) < 3:              # las fincas viejas (rombos) se rehacen con la forma nueva
             self._reformar_lotes()
             self.lotes_v = 3

@@ -7313,13 +7313,33 @@ function minimapaFP(x, y, yaw) {
   };
   pinta($("img"), 0, info.L_km, 0, info.L_km_y);
   if (parcheVale() && G3.parche.im) pinta(G3.parche.im, G3.parche.x0, G3.parche.x1, G3.parche.y0, G3.parche.y1);   // más nítido de cerca
+  const P3 = window.PARTIDA3D && window.PARTIDA3D.mid === sim ? window.PARTIDA3D : null;
   g.lineJoin = "round";
+  if (P3) {                                              // partida: uso del suelo encima del terreno, y los senderos
+    if (P3.usoIm) { g.globalAlpha = 0.85; pinta(P3.usoIm, 0, info.L_km, 0, info.L_km_y); g.globalAlpha = 1; }
+    g.strokeStyle = "rgba(122, 82, 48, .9)"; g.lineWidth = 1.6; g.setLineDash([6, 4]); g.beginPath();
+    for (const s of P3.senderos || []) {
+      if (Math.max(Math.abs(s[0] - x), Math.abs(s[1] - y)) > 2 * R && Math.max(Math.abs(s[2] - x), Math.abs(s[3] - y)) > 2 * R) continue;
+      const [ax, ay] = aPx(s[0], s[1]), [bx, by] = aPx(s[2], s[3]); g.moveTo(ax, ay); g.lineTo(bx, by);
+    }
+    g.stroke(); g.setLineDash([]);
+  }
   for (const { v, ru } of viasRed()) {
     const tr_ = () => { g.beginPath(); ru.xy_km.forEach(([X, Y], k) => { const [px, py] = aPx(X, Y); k ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); };
     g.strokeStyle = "rgba(20, 20, 20, .7)"; g.lineWidth = 6; tr_();
     g.strokeStyle = G3.sigue && G3.sigue.v.id === v.id ? "rgba(200, 40, 30, .95)" : (COLOR_VIA[v.via.ap] || COLOR_VIA.personalizada); g.lineWidth = 4; tr_();
   }
   for (const n of RED.nodos) if (n.tipo === "parada") { const [px, py] = aPx(n.x, n.y); g.beginPath(); g.arc(px, py, 6, 0, 7); g.fillStyle = "#fafbf9"; g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#1e2b2f"; g.stroke(); }
+  if (P3) {                                              // pueblos: punto según su nivel y su nombre
+    g.textAlign = "center"; g.lineJoin = "round";
+    for (const pu of P3.pueblos || []) {
+      if (Math.abs(pu.x - x) > 1.2 * R || Math.abs(pu.y - y) > 1.2 * R) continue;
+      const [px, py] = aPx(pu.x, pu.y), rr = 5 + 2 * Math.max(0, pu.nivel || 0);
+      g.beginPath(); g.arc(px, py, rr, 0, 7); g.fillStyle = "#f4efe6"; g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#1e2b2f"; g.stroke();
+      g.font = "bold 20px system-ui, sans-serif"; g.lineWidth = 5; g.strokeStyle = "rgba(20, 20, 20, .8)";
+      g.strokeText(pu.nombre, px, py - rr - 6); g.fillStyle = "#fafbf9"; g.fillText(pu.nombre, px, py - rr - 6);
+    }
+  }
   // flecha: rumbo (este, norte) = (−sen yaw, cos yaw)
   const ang = Math.atan2(-Math.sin(yaw), Math.cos(yaw));
   g.translate(N / 2, N / 2); g.rotate(ang);

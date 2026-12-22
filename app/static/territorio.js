@@ -143,8 +143,16 @@
 
   async function abrir(pid) {
     TER.pid = pid; TER.noticias = []; TER.nNot = 0; TER.verMapa = -1; TER.uso = null; TER.cat = null; TER.ficha = null;
+    TER.estado = null; TER.errSondeo = null;
     q("ter-juego").hidden = false;
+    listar();
+    // una partida grande tarda minutos en cargar la primera vez: se avisa, y si falla se dice por qué
+    aviso("Abriendo la partida… Las partidas grandes pueden tardar unos minutos en cargar la primera vez.");
+    q("ter-partidas").querySelectorAll("[data-abrir]").forEach(b => { if (b.dataset.abrir === pid) { b.textContent = "Abriendo…"; b.disabled = true; } });
     await sondear(true);
+    if (TER.pid !== pid) return;
+    if (TER.errSondeo) aviso(`No se pudo abrir la partida: ${TER.errSondeo}`);
+    else aviso("");
     listar(); pintarCuerpo();
   }
 
@@ -158,6 +166,11 @@
     window.PARTIDA3D = { mid: TER.mid, pid: TER.pid, casas: d.casas, servicios: d.servicios, pueblos: d.pueblos, semana: d.semana, nombre: d.nombre, anio: d.anio,
                          animales: d.animales, especies: d.especies, edificios: d.edificios || [], calles: d.calles || [],
                          plazas: d.plazas || [], reses: d.reses || [], canales: d.canales || [], senderos: d.senderos || [] };
+    {                                                             // el uso del suelo, para el minimapa de primera persona
+      const P3 = window.PARTIDA3D, im = new Image();
+      im.onload = () => { if (window.PARTIDA3D === P3) P3.usoIm = im; };
+      im.src = `/api/territorio/${TER.mid}/${TER.pid}/uso.png?n=2000&v=${d.semana}`;
+    }
     if (typeof FA !== "undefined" && FA.grupos) FA.grupos.clear();          // la fauna del 3D pasa a ser la de la partida
     RED = { vias: d.vias, nodos: [], ver: (RED.ver || 0) + 1 };
     G3.grafo = null; G3.rejVia = null; G3.zonas = null;
@@ -190,7 +203,7 @@
     if (!TER.pid || q("vista-territorio").hidden && !forzar) { TER.sondeo = setTimeout(sondear, 2000); return; }
     try {
       const e = await api(`/${TER.pid}/estado?noticias_desde=${TER.nNot}`);
-      TER.estado = e;
+      TER.estado = e; TER.errSondeo = null;
       if (e.noticias.length) { TER.noticias.push(...e.noticias); TER.nNot = e.n_noticias; if (TER.tab === "noticias") pintarCuerpo(); }
       pintarJuego(e);
       const meta = document.querySelector(".ter-partida.activa .meta");
@@ -199,7 +212,7 @@
       else dibujar();
       if (TER.tab === "series" && Date.now() - TER.tSeries > 3000) pintarSeries();
       if (TER.tab === "riesgo" && e.corriendo && Date.now() - (TER.tRiesgo || 0) > 4000) pintarRiesgo();
-    } catch (err) { aviso(err.message); }
+    } catch (err) { TER.errSondeo = err.message; aviso(err.message); }
     TER.sondeo = setTimeout(sondear, TER.estado && TER.estado.corriendo ? 1000 : 4000);
   }
   function cargarUso(ver) {

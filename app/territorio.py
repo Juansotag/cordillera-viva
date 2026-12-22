@@ -177,6 +177,7 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         self.borde_v = 1
         self.lotes_v = 3
         self.soldado_v = 1
+        self.perfil_v = 1
         self._preparar_orillas(tr)
         self._catalogo_series()
         self._puertas_iniciales()
