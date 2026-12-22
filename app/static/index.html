@@ -6490,41 +6490,64 @@ function geometriaCasas() {
     for (const b of [-ancho / 2, ancho / 2]) for (let a = orilla + 2; a <= fin; a += 6) caja(M, MADERA, a - 0.25, a + 0.25, b - 0.25, b + 0.25, hT + 0.3, hT + 0.9);  // bitas
   };
   function obra(o, id) {
-    // el ángulo viene en el plano del mapa (y hacia el norte); en el mundo 3D el norte es -Z: se invierte
-    const M0 = marco(o.x, o.y, -(o.ang || 0)), r = q_ => h01(id + 311, q_), h0 = alturaEn(o.x, o.y);
+    const r = q_ => h01(id + 311, q_), h0 = alturaEn(o.x, o.y);
     // cada vértice sigue el terreno (en una ladera los rieles y los montones no quedan flotando); en los puertos y
     // muelles solo la parte en tierra (a < 0): el tablero sobre el agua va plano
     const agua_ = String(o.tipo).startsWith("puerto") || o.tipo === "muelle";
-    // dónde empieza el agua mirando hacia el frente, su nivel y qué tan ancha es: el muelle se mete hasta allá
-    let orilla = 0, hT = 1.0, anchoAgua = 400;
+    // dónde empieza el agua mirando hacia el frente, su nivel y qué tan ancha es: el muelle se mete hasta allá. Si de
+    // frente no hay agua cerca (un puerto en el borde del mapa, un río que dobla), el muelle mira hacia el agua más cercana
+    let orilla = 0, hT = 1.0, anchoAgua = 400, ang = o.ang || 0, sinAgua = false;
     if (agua_) {
-      const ux = Math.cos(o.ang || 0), uy = Math.sin(o.ang || 0);
-      let d0 = null, wl = null, d1 = null;
-      for (let d = 0; d <= 500; d += 2) {
-        const w = enAguaF(o.x + ux * d / 1000, o.y + uy * d / 1000);
-        if (Number.isFinite(w)) { if (d0 == null) { d0 = d; wl = w; } }
-        else if (d0 != null) { d1 = d; break; }
-        if (d0 == null && d > 160) break;
+      const mirar = (a_) => {
+        const ux = Math.cos(a_), uy = Math.sin(a_);
+        let d0 = null, wl = null, d1 = null;
+        for (let d = 0; d <= 500; d += 2) {
+          const w = enAguaF(o.x + ux * d / 1000, o.y + uy * d / 1000);
+          if (Number.isFinite(w)) { if (d0 == null) { d0 = d; wl = w; } }
+          else if (d0 != null) { d1 = d; break; }
+          if (d0 == null && d > 160) break;
+        }
+        return d0 == null ? null : { d0, wl, d1 };
+      };
+      let mej = mirar(ang);
+      if (!mej || mej.d0 > 40) {
+        for (let k_ = 1; k_ < 24; k_++) {
+          const a_ = ang + k_ * Math.PI / 12, m_ = mirar(a_);
+          if (m_ && (!mej || m_.d0 < mej.d0 - 4)) { mej = m_; ang = a_; }
+        }
       }
-      if (d0 != null) { orilla = Math.max(0, d0 - 1); hT = wl - h0 + 1.0; anchoAgua = (d1 ?? d0 + 500) - d0; }
+      if (mej) { orilla = Math.max(0, mej.d0 - 1); hT = mej.wl - h0 + 1.0; anchoAgua = (mej.d1 ?? mej.d0 + 500) - mej.d0; }
+      else sinAgua = true;                                   // ni una gota a 160 m: solo lo de tierra, sin tablero en el aire
     }
+    // el ángulo viene en el plano del mapa (y hacia el norte); en el mundo 3D el norte es -Z: se invierte
+    const M0 = marco(o.x, o.y, -ang);
     const M = (a, b, h) => {
       if (agua_ && a >= orilla) return M0(a, b, h);
       const P = M0(a, b, 0), xy = kmDeMundo(P[0], P[2]), z = alturaEn(xy[0], xy[1]);
       return M0(a, b, h + (Number.isFinite(z) ? z - h0 : 0));
     };
+    // los edificios no se tuercen con la ladera: van planos a la altura del suelo en su centro, y caja() les pone
+    // cimiento donde el terreno baja (si siguieran el terreno vértice a vértice, techo y muros quedarían inclinados)
+    const plano = (a0, a1, b0, b1) => {
+      const P = M0((a0 + a1) / 2, (b0 + b1) / 2, 0), xy = kmDeMundo(P[0], P[2]), z = alturaEn(xy[0], xy[1]);
+      const dz = Number.isFinite(z) ? z - h0 : 0;
+      return (a, b, h) => M0(a, b, h + dz);
+    };
     switch (o.tipo) {
       case "parada": {                                           // pesebrera abierta, fonda y abrevaderos
-        for (const a of [-5, -1.7, 1.7, 5]) for (const b of [-3, 3]) caja(M, MADERA, a - 0.15, a + 0.15, b - 0.15, b + 0.15, -0.3, 3.0);
-        techo(M, TEJA, -5, 5, -3, 3, 3.0, 1.4, 0.6);
+        const Mp = plano(-5, 5, -3, 3);
+        for (const a of [-5, -1.7, 1.7, 5]) for (const b of [-3, 3]) caja(Mp, MADERA, a - 0.15, a + 0.15, b - 0.15, b + 0.15, -0.3, 3.0);
+        techo(Mp, TEJA, -5, 5, -3, 3, 3.0, 1.4, 0.6);
         caja(M, MADERA, -5, 5, 3.6, 3.75, 0, 0.9);                                                    // varal para amarrar
         for (const a of [-3, 0, 3]) caja(M, MADERA, a - 0.8, a + 0.8, 4.2, 4.8, -0.2, 0.5);          // abrevaderos
         const F = [0.92, 0.86, 0.70];
-        caja(M, F, -14, -8, -2.5, 2.5, -0.4, 3.0); caja(M, [0.45, 0.30, 0.20], -14.03, -7.97, -2.53, 2.53, -0.4, 0.7);
-        vano(M, MADERA, -11, 1.1, 0, 2.2, -2.5); techo(M, TEJA, -14, -8, -2.5, 2.5, 3.0, 1.3, 0.5);
+        const Mf = plano(-14, -8, -2.5, 2.5);
+        caja(Mf, F, -14, -8, -2.5, 2.5, -0.4, 3.0); caja(Mf, [0.45, 0.30, 0.20], -14.03, -7.97, -2.53, 2.53, -0.4, 0.7);
+        vano(Mf, MADERA, -11, 1.1, 0, 2.2, -2.5); techo(Mf, TEJA, -14, -8, -2.5, 2.5, 3.0, 1.3, 0.5);
         return;
       }
       case "terminal": {                                         // terminal terrestre: bloque, marquesina y bahías con un bus
+        const M = plano(-10, 10, -12.5, 9);
         caja(M, CONCRETO, -9, 9, -12, -4, -0.4, 4.5); caja(M, [0.30, 0.45, 0.60], -9.03, 9.03, -12.03, -3.97, 2.6, 3.4);
         for (const a of [-7, -3, 1, 5]) vano(M, [0.35, 0.50, 0.62], a, 2.2, 0.2, 2.4, -4);
         caja(M, [0.70, 0.70, 0.70], -9.5, 9.5, -12.5, -3.5, 4.5, 4.8);
@@ -6538,6 +6561,7 @@ function geometriaCasas() {
         return;
       }
       case "estacion": {                                         // estación: edificio, andén y tanque de agua
+        const M = plano(-16, 16, -14, 3);
         caja(M, [0.93, 0.88, 0.72], -8, 8, -9, -3, -0.4, 4.6); caja(M, ROJO_B, -8.03, 8.03, -9.03, -2.97, -0.4, 0.8);
         for (const a of [-6, -3, 0, 3, 6]) vano(M, MADERA, a, 1.1, 0.2, 2.6, -3);
         techo(M, TEJA, -8, 8, -9, -3, 4.6, 1.8, 0.9);
@@ -6553,15 +6577,19 @@ function geometriaCasas() {
       case "puerto_rio": {                                       // muelle sobre pilotes, bodegas, grúa y el barco o vapor
         const mar = o.tipo === "puerto_mar", W = mar ? 10 : 7, L = orilla + Math.max(14, Math.min(mar ? 80 : 50, anchoAgua * 0.45));
         const colM = mar ? CONCRETO : MADERA;
-        muelleDe(M, -3, orilla, L, W, hT, colM);
-        caja(M, colM, L - 4, L, -W / 2 - 12, W / 2 + 12, hT, hT + 0.3);                              // cabeza en T, donde atracan
-        for (let a = L - 3; a <= L; a += 3) for (let b = -W / 2 - 11.5; b <= W / 2 + 11.5; b += 4) caja(M, MADERA, a - 0.2, a + 0.2, b - 0.2, b + 0.2, hT - 7, hT);
+        if (!sinAgua) {
+          muelleDe(M, -3, orilla, L, W, hT, colM);
+          caja(M, colM, L - 4, L, -W / 2 - 12, W / 2 + 12, hT, hT + 0.3);                            // cabeza en T, donde atracan
+          for (let a = L - 3; a <= L; a += 3) for (let b = -W / 2 - 11.5; b <= W / 2 + 11.5; b += 4) caja(M, MADERA, a - 0.2, a + 0.2, b - 0.2, b + 0.2, hT - 7, hT);
+        }
         const nb = mar ? 2 : 1;
         for (let k_ = 0; k_ < nb; k_++) {
           const b0 = -8 - k_ * 14;
-          caja(M, [0.72, 0.66, 0.55], -22, -4, b0 - 11, b0, -0.4, 5.5); techo(M, ZINC_OX, -22, -4, b0 - 11, b0, 5.5, 1.6, 0.4);
-          vano(M, [0.30, 0.22, 0.15], -13, 4, 0, 4, b0 - 11 < -W ? b0 : b0);
+          const Mb = plano(-22, -4, b0 - 11, b0);
+          caja(Mb, [0.72, 0.66, 0.55], -22, -4, b0 - 11, b0, -0.4, 5.5); techo(Mb, ZINC_OX, -22, -4, b0 - 11, b0, 5.5, 1.6, 0.4);
+          vano(Mb, [0.30, 0.22, 0.15], -13, 4, 0, 4, b0 - 11 < -W ? b0 : b0);
         }
+        if (sinAgua) return;
         if (mar) {                                                // grúa
           caja(M, [0.85, 0.65, 0.10], L - 8, L - 7, -1.2, -0.2, hT + 0.3, hT + 14); caja(M, [0.85, 0.65, 0.10], L - 8, L + 6, -0.9, -0.5, hT + 13, hT + 13.8);
         }
@@ -6570,49 +6598,58 @@ function geometriaCasas() {
       }
       case "muelle": {                                           // muelle del municipio (con su bodega) o embarcadero de los vecinos
         if (o.chico) {                                           // embarcadero: tablones angostos que se meten un trecho
+          if (sinAgua) return;
           const L = orilla + Math.max(8, Math.min(16, anchoAgua * 0.35));
           muelleDe(M, -2, orilla, L, 2.6, hT);
           return;
         }
         const L = orilla + Math.max(12, Math.min(32, anchoAgua * 0.4));
-        muelleDe(M, -4, orilla, L, 4.2, hT);
-        caja(M, MADERA, L - 3, L, -6, 6, hT, hT + 0.3);                                               // cabeza en T
-        caja(M, TABLA, -10, -4, -4, 2, -0.4, 2.8); techo(M, ZINC_OX, -10, -4, -4, 2, 2.8, 0.9, 0.3);  // bodega
+        if (!sinAgua) {
+          muelleDe(M, -4, orilla, L, 4.2, hT);
+          caja(M, MADERA, L - 3, L, -6, 6, hT, hT + 0.3);                                             // cabeza en T
+        }
+        const Mb = plano(-10, -4, -4, 2);
+        caja(Mb, TABLA, -10, -4, -4, 2, -0.4, 2.8); techo(Mb, ZINC_OX, -10, -4, -4, 2, 2.8, 0.9, 0.3);  // bodega
         return;
       }
       case "mina_oro": {                                         // cambuche, canalón hacia el río y montones de grava
-        for (const a of [-2, 2]) for (const b of [-1.5, 1.5]) caja(M, MADERA, a - 0.08, a + 0.08, b - 0.08, b + 0.08, -0.3, 2.2);
-        techo(M, LONA, -2, 2, -1.5, 1.5, 2.2, 0.6, 0.4);
+        const Mc = plano(-2, 2, -1.5, 1.5);
+        for (const a of [-2, 2]) for (const b of [-1.5, 1.5]) caja(Mc, MADERA, a - 0.08, a + 0.08, b - 0.08, b + 0.08, -0.3, 2.2);
+        techo(Mc, LONA, -2, 2, -1.5, 1.5, 2.2, 0.6, 0.4);
         for (let q_ = 0; q_ < 6; q_++) caja(M, MADERA, 3 + q_ * 1.5, 4.6 + q_ * 1.5, -0.35, 0.35, 0.9 - q_ * 0.15, 1.1 - q_ * 0.15);
         for (let q_ = 0; q_ < 4; q_++) monton(M, GRAVA, -1 + r(q_) * 8, 3 + r(q_ + 9) * 5, 1.2 + r(q_ + 4), 1.0 + r(q_ + 2) * 0.8);
         return;
       }
       case "mina_carbon": {                                      // bocamina con marco de madera, rieles, tolva y carbón
-        caja(M, PIEDRA, -6, -1, -4, 4, -0.5, 4.5);
+        caja(plano(-6, -1, -4, 4), PIEDRA, -6, -1, -4, 4, -0.5, 4.5);
         caja(M, NEGRO, -1.05, -0.95, -1.2, 1.2, 0, 2.4);
         for (const b of [-1.4, 1.4]) caja(M, MADERA, -1, -0.6, b - 0.2, b + 0.2, -0.2, 2.8);
         caja(M, MADERA, -1, -0.6, -1.6, 1.6, 2.6, 3.0);
         for (const b of [-0.5, 0.5]) caja(M, NEGRO, -0.6, 16, b - 0.05, b + 0.05, 0, 0.12);
         for (let a = 0; a < 16; a += 1.2) caja(M, MADERA, a, a + 0.25, -0.8, 0.8, -0.05, 0.05);
-        for (const a of [9, 12]) for (const b of [2, 5]) caja(M, MADERA, a - 0.15, a + 0.15, b - 0.15, b + 0.15, -0.3, 4);
-        caja(M, MADERA, 8.5, 12.5, 1.5, 5.5, 4, 6);                                                   // tolva
+        const Mt = plano(8.5, 12.5, 1.5, 5.5);
+        for (const a of [9, 12]) for (const b of [2, 5]) caja(Mt, MADERA, a - 0.15, a + 0.15, b - 0.15, b + 0.15, -0.3, 4);
+        caja(Mt, MADERA, 8.5, 12.5, 1.5, 5.5, 4, 6);                                                   // tolva
         monton(M, NEGRO, 15, 5, 2.5, 2.2);
         caja(M, [0.30, 0.30, 0.32], 3, 4.6, -0.6, 0.6, 0.1, 1.0);                                     // vagoneta
         return;
       }
       case "mina_caliza": {                                      // horno de cal y montones blancos
-        for (let q_ = 0; q_ < 4; q_++) { const w = 3.5 - q_ * 0.7; caja(M, PIEDRA, -w, w, -w, w, -0.4 + q_ * 1.6, (q_ + 1) * 1.6); }
-        caja(M, NEGRO, 3.45, 3.55, -0.6, 0.6, 0, 1.4);                                                // boca del horno
-        caja(M, [0.75, 0.75, 0.75], -0.6, 0.6, -0.6, 0.6, 6.4, 7.2);
+        const Mh = plano(-3.5, 3.5, -3.5, 3.5);
+        for (let q_ = 0; q_ < 4; q_++) { const w = 3.5 - q_ * 0.7; caja(Mh, PIEDRA, -w, w, -w, w, -0.4 + q_ * 1.6, (q_ + 1) * 1.6); }
+        caja(Mh, NEGRO, 3.45, 3.55, -0.6, 0.6, 0, 1.4);                                               // boca del horno
+        caja(Mh, [0.75, 0.75, 0.75], -0.6, 0.6, -0.6, 0.6, 6.4, 7.2);
         for (let q_ = 0; q_ < 3; q_++) monton(M, CAL_B, 6 + q_ * 3, -3 + r(q_) * 6, 1.3, 1.2);
-        for (const a of [8, 11]) for (const b of [4, 7]) caja(M, MADERA, a - 0.1, a + 0.1, b - 0.1, b + 0.1, -0.3, 2.4);
-        techo(M, PAJA, 8, 11, 4, 7, 2.4, 0.8, 0.4);
+        const Mr = plano(8, 11, 4, 7);
+        for (const a of [8, 11]) for (const b of [4, 7]) caja(Mr, MADERA, a - 0.1, a + 0.1, b - 0.1, b + 0.1, -0.3, 2.4);
+        techo(Mr, PAJA, 8, 11, 4, 7, 2.4, 0.8, 0.4);
         return;
       }
       case "mina_sal": {                                         // casa de pailas con su chimenea, y la sal secándose
-        caja(M, BAHAREQUE, -5, 5, -3, 3, -0.4, 3.0); techo(M, TEJA, -5, 5, -3, 3, 3.0, 1.4, 0.6);
-        vano(M, MADERA, 0, 1.4, 0, 2.3, -3);
-        caja(M, [0.55, 0.32, 0.22], 3.2, 4.4, -0.6, 0.6, 3.0, 9.0);                                   // chimenea
+        const Ms = plano(-5, 5, -3, 3);
+        caja(Ms, BAHAREQUE, -5, 5, -3, 3, -0.4, 3.0); techo(Ms, TEJA, -5, 5, -3, 3, 3.0, 1.4, 0.6);
+        vano(Ms, MADERA, 0, 1.4, 0, 2.3, -3);
+        caja(Ms, [0.55, 0.32, 0.22], 3.2, 4.4, -0.6, 0.6, 3.0, 9.0);                                   // chimenea
         for (let q_ = 0; q_ < 4; q_++) monton(M, CAL_B, 7 + (q_ % 2) * 3, -3 + Math.floor(q_ / 2) * 4, 1.0, 0.9);
         return;
       }
