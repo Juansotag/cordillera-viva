@@ -1275,6 +1275,9 @@ class Fase10:
             nf -= 1
         deficit = gasto(nf) - ingreso
         decision = []
+        if deficit > 0:                                   # antes de recortar o pedir prestado, se gasta lo ahorrado
+            ahorros = max(0.0, 0.7 * M["tesoro"] - self._reserva_nomina() - 200)
+            deficit -= min(deficit, ahorros)
         self.recorte_policia = False
         if deficit > 0:
             sillas_deuda = sum(1 for _, k in self.gob["concejo"] if PARTIDOS[k]["deuda"] > 0)
