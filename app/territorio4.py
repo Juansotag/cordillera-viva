@@ -84,6 +84,11 @@ SUB_FINCAS = 4                                # el dibujo de los lotes va a 1/4 
 _ARBOL_CASAS = {}
 
 
+def T5_VIA_TREN():
+    from territorio5 import VIA_TREN
+    return VIA_TREN
+
+
 def _dist_segs(px, py, segs):
     """Distancia de cada punto (px, py) a la polilínea más cercana menos su medio ancho. segs: (n, 5) x0 y0 x1 y1 semi."""
     if not len(segs):
@@ -361,6 +366,13 @@ class Fase4:
                 self._recortar_puntas_mojadas()
                 if hasattr(self, "_red_cambio"):
                     self._red_cambio()
+            if getattr(self, "tren_v", 0) < 1:           # la línea del tren de antes (por la red gruesa, como carretera):
+                for k_, t_ in list(getattr(self, "trazados", {}).items()):   # se ve como vía férrea y se vuelve a trazar
+                    if t_.get("tipo") == "tren" and t_.get("tren"):
+                        t_["via"] = dict(T5_VIA_TREN())
+                        if not t_.get("ruteado") and len(getattr(self, "puertas", [])) >= 2 and hasattr(self, "_construir_tren"):
+                            self._construir_tren(reemplaza=k_)
+                self.tren_v = 1
             if getattr(self, "acceso_v", 0) < 1:         # la puerta sin vía hacia afuera: se pide su camino de acceso
                 self._pedir_acceso()
                 self.acceso_v = 1

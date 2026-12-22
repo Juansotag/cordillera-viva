@@ -993,7 +993,7 @@ def api_vegetacion3d(mid):
 _DIRS8 = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
 
-def _cauce_fino(tr, big, win, fz, no_inundar=None):
+def _cauce_fino(tr, big, win, fz, no_inundar=None, subir=None):
     """Cauces y agua en la malla fina de la vista 3D de cerca (fz vértices por celda, la misma que arma el cliente al
     ampliar las alturas).
     Un solo eje hidráulico por río: la línea suave de la red (og.muestras_de_rios) con caudal, ancho W y profundidad
@@ -1493,6 +1493,10 @@ def _cauce_fino(tr, big, win, fz, no_inundar=None):
     ra = ((win[0].start - big[0].start) * fz, (win[0].stop - 1 - big[0].start) * fz + 1)
     ca = ((win[1].start - big[1].start) * fz, (win[1].stop - 1 - big[1].start) * fz + 1)
     cr = (slice(*ra), slice(*ca))
+    if subir is not None and subir.any():                # el casco junto al río ancho, relleno sobre el agua (malecón)
+        sy_, sx_ = np.meshgrid(np.arange(zf.shape[0]) / fz, np.arange(zf.shape[1]) / fz, indexing="ij")
+        corte = corte - map_coordinates(np.asarray(subir, np.float64), [sy_, sx_], order=1, mode="nearest")
+        del sy_, sx_
     return ((zf - corte - zf_lin)[cr].astype(np.float32), nivel[cr].astype(np.float32), agua[cr], orilla[cr],
             nivel_dib[cr].astype(np.float32), cintas, abanico[cr],
             np.clip(dist_dib, -1e3, 1e3)[cr].astype(np.float32), semi_dib[cr].astype(np.float32))
@@ -1531,6 +1535,9 @@ def api_suelo3d(mid):
     # en una partida, el "lago alargado" de los ríos anchos no cubre la tierra que la gente usa (fincas, casco, calles,
     # caminos, cultivos, potreros y las casas con 10 m alrededor): eso es tierra, aunque quede a ras del río
     no_inundar = None
+    subir = None
+    urb_ = None
+    dov_ = None
     cp0 = _partida_de_peticion(mid)
     if cp0 is not None:
         with cp0.lock:
@@ -1547,12 +1554,17 @@ def api_suelo3d(mid):
             for k_ in ("calle_mask", "plaza_mask"):
                 if getattr(pp, k_, None) is not None:
                     calles_ |= np.asarray(getattr(pp, k_))[big]
+            from scipy.ndimage import binary_dilation as _bd
             if calles_.any():
-                from scipy.ndimage import binary_dilation as _bd
                 m_ |= _bd(calles_, iterations=max(1, int(round(30.0 / dx))))
+            urb_ = np.zeros(u_.shape, bool)               # el casco: sus manzanas y 30 m alrededor de cada calle
+            if calles_.any():
+                urb_ |= _bd(calles_, iterations=max(1, int(round(30.0 / dx))))
             if hasattr(pp, "_en_casco"):
                 yy_, xx_ = np.mgrid[I0:I1, J0:J1]
-                m_ |= pp._en_casco((xx_ + 0.5) * dx, (yy_ + 0.5) * dx)
+                urb_ |= pp._en_casco((xx_ + 0.5) * dx, (yy_ + 0.5) * dx)
+            m_ |= urb_
+            dov_ = pp._orilla_vis()[0][big] if hasattr(pp, "_orilla_vis") else None
             casas_ = np.zeros(u_.shape, bool)
             for h_ in pp.hogares.values():
                 if h_.vivo and h_.casa >= 0:
@@ -1642,6 +1654,23 @@ def api_suelo3d(mid):
     if not res.params.continental:                           # junto al mar el agua del río llega al nivel del mar
         nivel = np.where(np.isfinite(nivel), np.maximum(nivel, nm_ + 0.03), np.nan).astype(np.float32)
         corte = np.minimum(corte, np.maximum(0, zb - (nm_ - 0.3))).astype(np.float32)
+    # elevar y aplanar: junto a un río ancho (8 m o más), el casco y la franja de sus calles que queden por debajo del
+    # nivel del río más 0,8 m se rellenan hasta esa cota (una plataforma plana, hasta 3 m de relleno), como un malecón:
+    # el agua del cauce (que en 3D sigue una línea suave y se corre unos metros en las curvas) ya no los cubre
+    if urb_ is not None and urb_.any() and rio.any() and "ancho_cauce" in c:
+        from scipy.ndimage import distance_transform_edt as _edt2, gaussian_filter as _gf2
+        anchos = rio & (c["ancho_cauce"][big] >= 8.0)
+        if anchos.any():
+            dA, (ia, ja) = _edt2(~anchos, return_indices=True)
+            lvA = res.z[big][ia, ja] - 0.3
+            cerca = urb_ & (dA * dx < 300.0) & ~rio
+            if dov_ is not None:                          # nunca dentro del cauce con su ancho real
+                cerca &= dov_ >= 0.0
+            falta = np.where(cerca, np.clip(lvA + 0.8 - res.z[big], 0.0, 3.0), 0.0)
+            if falta.any():
+                # bordes suaves (sin escalón en el límite del casco) y nunca menos que lo que falta adentro
+                subir = (np.maximum(falta, _gf2(falta, 1.0)) * cerca).astype(np.float32)
+                corte = (corte - subir).astype(np.float32)
     nivel = np.where(en_lago, zb + lago, nivel).astype(np.float32)
     nivel[c["oceano"][big]] = np.nan                         # en el mar el agua es la del mar (sin manchas de río)
     dz = (-corte)[rec].astype(np.float32)
@@ -1704,7 +1733,7 @@ def api_suelo3d(mid):
     fino = None
     if fz > 1 and f == 1:                                    # de cerca: cauces y agua en la malla fina del 3D
         from scipy.ndimage import map_coordinates
-        dzF, nvF, agF, orF, nlF, cintas, abF, sdF, smF = _cauce_fino(tr, big, win, fz, no_inundar)
+        dzF, nvF, agF, orF, nlF, cintas, abF, sdF, smF = _cauce_fino(tr, big, win, fz, no_inundar, subir)
         F2, C2 = dzF.shape
         yy, xx = np.meshgrid(np.arange(F2) / fz, np.arange(C2) / fz, indexing="ij")
         up = lambda m: map_coordinates(np.asarray(m, np.float32), [yy, xx], order=1)
@@ -2272,10 +2301,11 @@ def _trabajador_trazados():
         try:
             from territorio2 import VIA_DE_NIVEL
             d = {"origen": job["origen"], "destino": job["destino"], **(job.get("via") or VIA_DE_NIVEL[job["nivel"]])}
-            with c.lock:                                 # los caminos abiertos y en obra: se reusan, no se duplican
-                d["via_existente"] = [t["xy"] for t in getattr(c.p, "trazados", {}).values()
-                                      if t.get("xy") and len(t["xy"]) >= 2 and t.get("estado") in (None, "abierto", "construyendo")]
-            d["factor_via"] = 0.25
+            if job.get("tipo") != "tren":                # (el tren va por su propia banca: no sigue los caminos)
+                with c.lock:                             # los caminos abiertos y en obra: se reusan, no se duplican
+                    d["via_existente"] = [t["xy"] for t in getattr(c.p, "trazados", {}).values()
+                                          if t.get("xy") and len(t["xy"]) >= 2 and t.get("estado") in (None, "abierto", "construyendo")]
+                d["factor_via"] = 0.25
             with app.test_client() as cl:
                 j = cl.post(f"/api/ruta/{mid}", json=d).get_json() or {}
                 ruta = next((x for x in j.get("rutas", []) if x.get("metodo") == "optima" and x.get("xy_km")), None)

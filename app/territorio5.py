@@ -40,6 +40,8 @@ AGUA_U, ROCA_U = 6, 7            # códigos de agua y roca en la capa de uso (lo
 # vía de acceso: el ferrocarril que llega a la estación desde afuera (la Nación lo tiende y lo mantiene)
 VIA_TREN = dict(tipo_via="tren", apariencia="tren", pendiente_max_pct=3.5, ancho_m=7, tolerancia_m=15, radio_min_m=120,
                 costo_tunel=12, costo_viaducto=8)
+# si con eso no hay ruta: un tren de montaña (más pendiente, curvas más cerradas, túneles y viaductos más baratos)
+VIA_TREN_FLEX = dict(VIA_TREN, pendiente_max_pct=6.0, radio_min_m=60, tolerancia_m=25, costo_tunel=6, costo_viaducto=4)
 _CACHE = {}                     # geometría de la red por partida (no va al pickle)
 
 
@@ -82,7 +84,7 @@ class Fase5:
         t = {"xy": [[round(float(x), 4), round(float(y), 4)] for x, y in xy], "nivel": int(nivel), "nombre": nombre, "tipo": tipo,
              "semana": self.semana if semana is None else semana, "largo_km": round(largo, 3),
              "pend": round(subida / max(largo * 1000, 1.0), 4), "aristas": aristas, "trafico": 0.0, "bajo": 0, "cortado": -1,
-             "estado": estado, "via": VIA_DE_NIVEL[max(1, min(4, int(nivel)))]}
+             "estado": estado, "via": dict(VIA_TREN) if tipo == "tren" else VIA_DE_NIVEL[max(1, min(4, int(nivel)))]}
         if ruta:
             t["ruta"] = ruta
             if ruta.get("perfil"):
@@ -906,6 +908,9 @@ class Fase5:
         el camino nuevo reemplaza al viejo (el viejo, si va por otro lado, queda de trocha)."""
         self._red_lista()
         self.trazos_pendientes = [j for j in getattr(self, "trazos_pendientes", []) if j["clave"] != job["clave"]]
+        if job.get("tipo") == "tren":
+            self._guardar_tren(job, ruta)
+            return
         xy = (ruta or {}).get("xy_km")
         if not xy:
             xy = self._suavizar_escalera(self._ruta_rejilla(job["origen"], job["destino"]))
@@ -1810,31 +1815,65 @@ class Fase5:
         self._ultimo_costo_vias = costo                   # lo suman las crecientes y los derrumbes a su pérdida
         return n
 
-    def _construir_tren(self):
-        from scipy.sparse.csgraph import dijkstra
-        self._red_lista()
+    def _construir_tren(self, reemplaza=None):
+        """La Nación tiende la línea del tren entre las dos primeras puertas: la traza el mismo buscador de rutas que los
+        demás caminos (con la pendiente y las curvas de un ferrocarril); la línea aparece cuando queda trazada."""
         a, b = self.puertas[0], self.puertas[1]
-        ca, cb = self._c(a["i"] * self.nx + a["j"]), self._c(b["i"] * self.nx + b["j"])
-        _, pred = dijkstra(self._G, indices=[ca], return_predecessors=True)
-        ruta, c = [cb], cb
-        while c != ca and pred[0, c] >= 0:
-            c = int(pred[0, c])
-            ruta.append(c)
-        xy = [list(self._cxy(c)) for c in ruta]
-        t = self._tramo_de(xy, 4, f"línea del tren {a['nombre']} – {b['nombre']}", "tren")
+        if self.tren is None:
+            self.tren = {"ruta": [], "semana": self.semana, "estaciones": [], "pendiente": True}
+        job = {"clave": "tren", "tipo": "tren", "origen": [round(a["x"], 4), round(a["y"], 4)],
+               "destino": [round(b["x"], 4), round(b["y"], 4)], "nivel": 4, "via": dict(VIA_TREN),
+               "nombre": f"línea del tren {a['nombre']} – {b['nombre']}", "zona": [a["x"], a["y"]], "aporta": [],
+               "reemplaza": reemplaza}
+        self.trazos_pendientes = [j for j in getattr(self, "trazos_pendientes", []) if j.get("clave") != "tren"] + [job]
+
+    def _guardar_tren(self, job, ruta):
+        """La línea trazada (o, si el buscador no encontró ruta ni con las condiciones de un tren de montaña, la ruta
+        más barata de la red gruesa, suavizada): queda abierta, como ferrocarril, con estación en los pueblos a menos de
+        800 m. Si reemplaza a una línea vieja, esta se quita."""
+        xy = (ruta or {}).get("xy_km")
+        if not xy and not job.get("flex"):
+            self.trazos_pendientes = list(getattr(self, "trazos_pendientes", [])) + [dict(job, flex=True, via=dict(VIA_TREN_FLEX))]
+            return
+        r = None
+        if xy:
+            paso = max(1, len(xy) // 400)
+            xy = xy[::paso] + ([xy[-1]] if (len(xy) - 1) % paso else [])
+            r = {k: ruta[k] for k in ("xy_km", "perfil", "estructuras", "puentes_km", "alcantarillas_km", "largo_km") if k in ruta}
+        else:
+            from scipy.sparse.csgraph import dijkstra
+            a, b = self.puertas[0], self.puertas[1]
+            ca, cb = self._c(a["i"] * self.nx + a["j"]), self._c(b["i"] * self.nx + b["j"])
+            _, pred = dijkstra(self._G, indices=[ca], return_predecessors=True)
+            celdas, c = [cb], cb
+            while c != ca and pred[0, c] >= 0:
+                c = int(pred[0, c])
+                celdas.append(c)
+            xy = self._suavizar_escalera([list(self._cxy(c)) for c in celdas])
+        if r is None or not (r.get("perfil") or {}).get("z_terreno"):
+            r = self._ruta_de_eje(xy, r)
+        viejo = job.get("reemplaza")
+        if viejo in self.trazados:
+            del self.trazados[viejo]
+        t = self._tramo_de(xy, 4, job.get("nombre"), "tren", ruta=r)
         t["tren"] = True
+        t["ruteado"] = bool((ruta or {}).get("xy_km"))
         self.trazados[self._nuevo_id()] = t
+        Q = np.asarray(t["xy"], float)
         estaciones = []
-        for s in self.asentamientos:
-            if s["vivo"]:
-                cs = self._c(s["i"] * self.nx + s["j"])
-                if any(math.hypot(cs // self.nxc - r // self.nxc, cs % self.nxc - r % self.nxc) * self.lado_km < 0.8 for r in ruta):
-                    estaciones.append(s["nombre"])
-                    s["estacion"] = True
-        self.tren = {"ruta": ruta, "semana": self.semana, "estaciones": estaciones}
-        txt = f"Llega el tren: la Nación tiende la línea entre {a['nombre']} y {b['nombre']}"
-        txt += f", con estaciones en {', '.join(estaciones)}." if estaciones else "."
-        self._noticia("caminos", txt)
+        for s_ in self.asentamientos:
+            if s_["vivo"]:
+                x_, y_ = (s_["j"] + 0.5) * self.dx / 1000, (s_["i"] + 0.5) * self.dx / 1000
+                if np.hypot(Q[:, 0] - x_, Q[:, 1] - y_).min() < 0.8:
+                    estaciones.append(s_["nombre"])
+                    s_["estacion"] = True
+        primera = not self.tren or self.tren.get("pendiente")
+        self.tren = {"ruta": [], "semana": self.semana if primera else self.tren.get("semana", self.semana), "estaciones": estaciones}
+        if primera and not viejo:
+            a, b = self.puertas[0], self.puertas[1]
+            txt = f"Llega el tren: la Nación tiende la línea entre {a['nombre']} y {b['nombre']}"
+            txt += f", con estaciones en {', '.join(estaciones)}." if estaciones else "."
+            self._noticia("caminos", txt)
         self._red_cambio(xy)
         self._recalcular_transporte()
 
