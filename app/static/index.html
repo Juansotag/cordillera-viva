@@ -1078,7 +1078,7 @@ dialog .acciones { justify-content: flex-end; }
 
       <h2 id="g-pob-senderos">Senderos de las casas</h2>
       <p>Cada casa a menos de 1,5 km de un camino tiene un sendero hasta él: el camino de costo mínimo en una malla de unos 20 m que sube por lo menos empinado, evita el agua, las casas de otros y los cascos urbanos. Un sendero puede llegar al camino por el sendero de un vecino, si así sale más barato, como se van juntando los caminos de herradura; su costo es el tramo propio más lo que le falta al sendero del vecino hasta el camino. La punta de cada sendero se pega al camino o al sendero al que llega. Un sendero pisado cuesta 0,8 de lo que costaría el monte. Las casas a más de 1,5 km salen directamente por el monte.</p>
-      <p>En 3D, los muelles y los puertos salen de la orilla hacia el agua: un andén en tierra hasta donde empieza el agua y, desde ahí, el tablero sobre pilotes a un metro sobre el agua. El muelle del municipio se mete hasta 32 m (con cabeza en T y bodega), el embarcadero de los vecinos hasta 16 m, el puerto fluvial hasta 50 m y el marítimo hasta 80 m. En un río angosto el muelle llega como mucho al 35 a 45 % del ancho, para no taparlo.</p>
+      <p>En 3D, los muelles y los puertos salen de la orilla hacia el agua: un andén en tierra hasta donde empieza el agua y, desde ahí, el tablero sobre pilotes a un metro sobre el agua. El muelle del municipio se mete hasta 32 m (con cabeza en T y bodega), el embarcadero de los vecinos hasta 16 m, el puerto fluvial hasta 50 m y el marítimo hasta 80 m. En un río angosto el muelle llega como mucho al 35 a 45 % del ancho, para no taparlo; si así le quedan menos de 12 m, el puerto fluvial se vuelve un malecón de 44 m a lo largo de la orilla. Si de frente no hay agua, el muelle mira hacia el agua más cercana, y si no hay agua a 160 m solo se dibujan las bodegas. Las bodegas buscan el sitio más plano y seco de la orilla. La terminal, la estación y la parada se asientan en una explanada con muros de contención donde el corte o el relleno pasa de 1,1 m. De cerca, la cámara no sale del mapa.</p>
       <p>Las <b>minas abiertas</b> y los <b>muelles y embarcaderos</b> también tienen su sendero al camino, hecho igual (y que se puede juntar con el de una casa vecina). El mineral sale de la bocamina por ese sendero: lo que se le paga al minero es el precio de afuera menos el flete desde la mina hasta la puerta, no desde su casa, y su carga entra a la red por ahí. Los senderos se ven a cualquier zoom: en el mapa del Poblamiento como una línea fina color tierra (punteada de cerca) y en la vista 3D, de lejos, como una línea color tierra clara.</p>
       <p>Cuando cambia un camino, una casa se muda o se rehace el sendero de un vecino, los senderos afectados se recalculan en los meses siguientes (hasta 150 por mes).</p>
 
@@ -6484,7 +6484,9 @@ function geometriaCasas() {
   // muelle: un andén en tierra desde 'a0' hasta la orilla ('orilla', donde empieza el agua) y el tablero sobre pilotes que
   // se mete en el agua hasta 'fin', a la altura 'hT' (relativa al suelo del sitio: queda 1 m sobre el agua)
   const muelleDe = (M, a0, orilla, fin, ancho, hT, col = MADERA) => {
-    if (orilla > a0) caja(M, col, a0, orilla + 0.5, -ancho / 2, ancho / 2, 0.1, 0.35);
+    // el andén de tierra sigue el terreno hasta la orilla (si llegaba a orilla + 0,5, esa punta tomaba la altura del sitio
+    // y en una orilla alta quedaba como una tabla colgada sobre el agua); el tablero arranca ahí, sobre el agua
+    if (orilla > a0) caja(M, col, a0, orilla - 0.01, -ancho / 2, ancho / 2, 0.1, 0.35);
     for (let a = orilla + 1.5; a <= fin + 0.01; a += 3)
       for (const b of [-ancho / 2 + 0.2, ancho / 2 - 0.2]) caja(M, MADERA, a - 0.18, a + 0.18, b - 0.18, b + 0.18, hT - 7, hT);
     caja(M, col, orilla, fin, -ancho / 2, ancho / 2, hT, hT + 0.3);
@@ -6510,6 +6512,14 @@ function geometriaCasas() {
         }
         return d0 == null ? null : { d0, wl, d1 };
       };
+      // de frente al agua: el rumbo medio hacia el agua que hay a menos de 40 m (en un río, perpendicular a la orilla; antes
+      // un muelle podía salir a lo largo del río y meter la cabeza en T en el barranco del frente)
+      let sx = 0, sy = 0;
+      for (let rr = 4; rr <= 40; rr += 4) for (let k_ = 0; k_ < 24; k_++) {
+        const a_ = k_ * Math.PI / 12;
+        if (Number.isFinite(enAguaF(o.x + Math.cos(a_) * rr / 1000, o.y + Math.sin(a_) * rr / 1000))) { sx += Math.cos(a_) / rr; sy += Math.sin(a_) / rr; }
+      }
+      if (Math.hypot(sx, sy) > 1e-6) ang = Math.atan2(sy, sx);
       let mej = mirar(ang);
       if (!mej || mej.d0 > 40) {
         for (let k_ = 1; k_ < 24; k_++) {
@@ -6534,6 +6544,38 @@ function geometriaCasas() {
       const dz = Number.isFinite(z) ? z - h0 : 0;
       return (a, b, h) => M0(a, b, h + dz);
     };
+    // dónde poner una bodega junto al agua: entre varios sitios a la orilla, el más plano y seco (en un cañón, la del
+    // centro quedaba colgada sobre el barranco con un cimiento de 25 m)
+    const relieve = (a0, a1, b0, b1) => {
+      let mn = Infinity, mx = -Infinity;
+      for (const a of [a0, (a0 + a1) / 2, a1]) for (const b of [b0, (b0 + b1) / 2, b1]) {
+        const P = M0(a, b, 0), xy = kmDeMundo(P[0], P[2]);
+        if (Number.isFinite(enAguaF(xy[0], xy[1]))) return Infinity;
+        const z = alturaEn(xy[0], xy[1]); if (!Number.isFinite(z)) return Infinity;
+        mn = Math.min(mn, z); mx = Math.max(mx, z);
+      }
+      return mx - mn;
+    };
+    const mejorSitio = (a0, a1, b0, b1, cand) => {
+      let mej = null, r0 = Infinity;
+      for (const [da, db] of cand) {
+        const rv = relieve(a0 + da, a1 + da, b0 + db, b1 + db); if (rv > 5) continue;   // más de 5 m de desnivel: ahí no
+        const r_ = rv + 0.05 * Math.hypot(da, db); if (r_ < r0) { r0 = r_; mej = [da, db]; }
+      }
+      return mej;                                    // null: no hay dónde; la bodega no se dibuja
+    };
+    // agua a cada lado (en m, hasta 16) a 'a' metros mirando al agua: la cabeza en T no se mete en la orilla
+    const aguaLado = (a) => {
+      const ux = Math.cos(ang), uy = Math.sin(ang);
+      let m_ = 16;
+      for (const sg of [-1, 1]) {
+        let d = 0;
+        for (; d <= 16; d += 1) if (!Number.isFinite(enAguaF(o.x + (ux * a - sg * uy * d) / 1000, o.y + (uy * a + sg * ux * d) / 1000))) break;
+        m_ = Math.min(m_, d);
+      }
+      return m_;
+    };
+    const CAND_BODEGA = [[0, 0], [-10, 0], [-20, 0], [-32, 0], [0, 30], [-10, 30], [-20, 30], [-10, -12], [-20, -12]];
     switch (o.tipo) {
       case "parada": {                                           // pesebrera abierta, fonda y abrevaderos
         const Mp = plano(-5, 5, -3, 3);
@@ -6576,21 +6618,38 @@ function geometriaCasas() {
       }
       case "puerto_mar":
       case "puerto_rio": {                                       // muelle sobre pilotes, bodegas, grúa y el barco o vapor
-        const mar = o.tipo === "puerto_mar", W = mar ? 10 : 7, L = orilla + Math.max(14, Math.min(mar ? 80 : 50, anchoAgua * 0.45));
+        const mar = o.tipo === "puerto_mar", W = mar ? 10 : 7;
+        // el muelle no pasa del 45 % del ancho del agua: en un río angosto (o un cañón) la cabeza en T quedaba sobre la
+        // otra orilla, colgada contra el barranco. Ahí se hace un malecón a lo largo de la orilla
+        const largo = Math.min(Math.max(14, Math.min(mar ? 80 : 50, anchoAgua * 0.45)), anchoAgua * 0.45), angosto = largo < 12;
+        const L = orilla + largo;
         const colM = mar ? CONCRETO : MADERA;
-        if (!sinAgua) {
+        if (!sinAgua && angosto) {
+          const fondoQ = orilla + Math.max(2.5, largo);
+          muelleDe(M, -3, orilla, orilla + 0.5, W, hT, colM);
+          caja(M, colM, orilla, fondoQ, -22, 22, hT, hT + 0.3);
+          for (let b = -21; b <= 21; b += 4) for (const a of [orilla + 0.2, fondoQ - 0.3]) caja(M, MADERA, a - 0.2, a + 0.2, b - 0.2, b + 0.2, hT - 7, hT);
+          for (let b = -18; b <= 18; b += 9) caja(M, MADERA, fondoQ - 0.6, fondoQ - 0.1, b - 0.25, b + 0.25, hT + 0.3, hT + 0.9);   // bitas
+          for (let k_ = 0; k_ < 6; k_++) caja(M, [0.55, 0.40, 0.25], orilla + 0.2, orilla + 1.4, -14 + k_ * 2.4, -12.6 + k_ * 2.4, hT + 0.3, hT + 1.4);   // bultos
+        } else if (!sinAgua) {
           muelleDe(M, -3, orilla, L, W, hT, colM);
-          caja(M, colM, L - 4, L, -W / 2 - 12, W / 2 + 12, hT, hT + 0.3);                            // cabeza en T, donde atracan
-          for (let a = L - 3; a <= L; a += 3) for (let b = -W / 2 - 11.5; b <= W / 2 + 11.5; b += 4) caja(M, MADERA, a - 0.2, a + 0.2, b - 0.2, b + 0.2, hT - 7, hT);
+          const tw = Math.min(W / 2 + 12, aguaLado(L - 2) - 1);                                      // la T, hasta donde hay agua
+          if (tw > W / 2 + 1) {
+            caja(M, colM, L - 4, L, -tw, tw, hT, hT + 0.3);                                            // cabeza en T, donde atracan
+            for (let a = L - 3; a <= L; a += 3) for (let b = -tw + 0.5; b <= tw - 0.5; b += 4) caja(M, MADERA, a - 0.2, a + 0.2, b - 0.2, b + 0.2, hT - 7, hT);
+          }
         }
         const nb = mar ? 2 : 1;
         for (let k_ = 0; k_ < nb; k_++) {
-          const b0 = -8 - k_ * 14;
-          const Mb = plano(-22, -4, b0 - 11, b0);
-          caja(Mb, [0.72, 0.66, 0.55], -22, -4, b0 - 11, b0, -0.4, 5.5); techo(Mb, ZINC_OX, -22, -4, b0 - 11, b0, 5.5, 1.6, 0.4);
-          vano(Mb, [0.30, 0.22, 0.15], -13, 4, 0, 4, b0 - 11 < -W ? b0 : b0);
+          const sit = mejorSitio(-22, -4, -8 - k_ * 14 - 11, -8 - k_ * 14, CAND_BODEGA);
+          if (!sit) continue;
+          const [da, db] = sit;
+          const b0 = -8 - k_ * 14 + db, a0 = -22 + da, a1 = -4 + da;
+          const Mb = plano(a0, a1, b0 - 11, b0);
+          caja(Mb, [0.72, 0.66, 0.55], a0, a1, b0 - 11, b0, -0.4, 5.5); techo(Mb, ZINC_OX, a0, a1, b0 - 11, b0, 5.5, 1.6, 0.4);
+          vano(Mb, [0.30, 0.22, 0.15], (a0 + a1) / 2, 4, 0, 4, b0);
         }
-        if (sinAgua) return;
+        if (sinAgua || angosto) return;
         if (mar) {                                                // grúa
           caja(M, [0.85, 0.65, 0.10], L - 8, L - 7, -1.2, -0.2, hT + 0.3, hT + 14); caja(M, [0.85, 0.65, 0.10], L - 8, L + 6, -0.9, -0.5, hT + 13, hT + 13.8);
         }
@@ -6600,17 +6659,21 @@ function geometriaCasas() {
       case "muelle": {                                           // muelle del municipio (con su bodega) o embarcadero de los vecinos
         if (o.chico) {                                           // embarcadero: tablones angostos que se meten un trecho
           if (sinAgua) return;
-          const L = orilla + Math.max(8, Math.min(16, anchoAgua * 0.35));
+          const L = orilla + Math.min(Math.max(8, Math.min(16, anchoAgua * 0.35)), Math.max(2.5, anchoAgua * 0.45));
           muelleDe(M, -2, orilla, L, 2.6, hT);
           return;
         }
-        const L = orilla + Math.max(12, Math.min(32, anchoAgua * 0.4));
+        const L = orilla + Math.min(Math.max(12, Math.min(32, anchoAgua * 0.4)), Math.max(4, anchoAgua * 0.45));
         if (!sinAgua) {
           muelleDe(M, -4, orilla, L, 4.2, hT);
-          caja(M, MADERA, L - 3, L, -6, 6, hT, hT + 0.3);                                             // cabeza en T
+          const tw = Math.min(6, aguaLado(L - 1.5) - 0.5);
+          if (tw > 2.6) caja(M, MADERA, L - 3, L, -tw, tw, hT, hT + 0.3);                              // cabeza en T
         }
-        const Mb = plano(-10, -4, -4, 2);
-        caja(Mb, TABLA, -10, -4, -4, 2, -0.4, 2.8); techo(Mb, ZINC_OX, -10, -4, -4, 2, 2.8, 0.9, 0.3);  // bodega
+        const sit = mejorSitio(-10, -4, -4, 2, [[0, 0], [-6, 0], [-12, 0], [0, 8], [0, -8], [-6, 8], [-6, -8]]);
+        if (!sit) return;
+        const [da, db] = sit;
+        const Mb = plano(-10 + da, -4 + da, -4 + db, 2 + db);
+        caja(Mb, TABLA, -10 + da, -4 + da, -4 + db, 2 + db, -0.4, 2.8); techo(Mb, ZINC_OX, -10 + da, -4 + da, -4 + db, 2 + db, 2.8, 0.9, 0.3);  // bodega
         return;
       }
       case "mina_oro": {                                         // cambuche, canalón hacia el río y montones de grava
