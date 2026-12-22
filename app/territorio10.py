@@ -949,6 +949,17 @@ class Fase10:
     def _adultos_todos(self):
         return [p for p in range(len(self.p_vivo)) if self.p_vivo[p] and self.edad(p) >= 18 and self.p_preso[p] <= self.semana]
 
+    def _simpatia(self, p, k):
+        def azar(q):
+            x = (q * 2654435761 + (list(PARTIDOS).index(k) + 1) * 40503 + 12345) % 4294967296
+            x = (x ^ (x >> 15)) * 2246822519 % 4294967296
+            return (x ^ (x >> 13)) / 4294967296.0 - 0.5
+        padres = [q for q in (self.p_padre[p], self.p_madre[p]) if q is not None and q >= 0] if hasattr(self, "p_padre") else []
+        v = azar(p)
+        if padres:
+            v = 0.4 * v + 0.6 * sum(azar(q) for q in padres) / len(padres)
+        return 0.4 * v
+
     def _utilidad(self, p, h, base):
         """Lo que la persona espera ganar o perder al año con cada partido, en sueldos anuales de referencia: el impuesto
         sobre el ingreso de su casa, el subsidio si es pobre, la probabilidad de un puesto si es bachiller sin trabajo y
@@ -964,8 +975,8 @@ class Fase10:
         dueno = any(self.p_oficio[q] == "tendero" for q in h.miembros if self.p_vivo[q])
         for k, P in PARTIDOS.items():
             u = -P["tasa"] * ing / W
-            if pobre:
-                u += P["subsidio"] * base["subsidio_pp"] / W
+            if pobre:                                    # la promesa de subsidio pesa, pero con tope: nadie cree que le
+                u += P["subsidio"] * min(0.5, base["subsidio_pp"] / W)   # van a dar más de medio año de sueldo
             if esc >= GRADOS and self.p_cargo[p] < 0:
                 u += 0.1 * (P["nomina"] - 1.0) * SUELDO_X["funcionario"]
             if empleado:
@@ -975,9 +986,12 @@ class Fase10:
             if e >= 55:
                 u += 0.15 if k == "conservador" else 0.0
             u += (0.10 if k in ("liberal", "tecnocrata") else 0.0) if urb else (0.08 if k == "conservador" else 0.0)
-            u += 0.25 * (esc / GRADOS - 0.4) if k == "tecnocrata" else 0.0
+            u += 0.25 * (esc - base.get("esc_media", 0.4 * GRADOS)) / GRADOS if k == "tecnocrata" else 0.0   # frente al promedio
             if dueno and k == "liberal":
                 u += 0.12
+            # simpatía propia por cada partido (la familia, el gamonal, el amigo): fija para cada persona, de -0,2 a 0,2,
+            # parecida a la de sus padres; sin ella, una sola cuenta económica arrastraba a todo el pueblo al mismo lado
+            u += self._simpatia(p, k)
             out[k] = u
         return out
 
@@ -992,7 +1006,8 @@ class Fase10:
         hog = {p: self.hogares.get(self.p_hogar[p]) for p in adultos}
         n_pob = sum(1 for h in self.hogares.values() if h.vivo and h.bienestar < 0.5) or 1
         rec = float(sum(self.series.get("recaudo", [])[-SEM:]))
-        base = {"subsidio_pp": max(rec, M["tesoro"] * 0.2) / n_pob}
+        base = {"subsidio_pp": max(rec, M["tesoro"] * 0.2) / n_pob,
+                "esc_media": float(np.mean([self.p_esc[p] for p in adultos])) if adultos else 0.4 * GRADOS}
         U = {p: self._utilidad(p, hog[p], base) for p in adultos if hog[p] is not None}
         # partidos: existen los que preferiría (sin azar) al menos el 8 % de los adultos; siempre al menos dos
         pref = {}
