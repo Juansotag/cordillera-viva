@@ -1047,7 +1047,7 @@ class Fase4:
             jj = np.clip((xs // self.dx).astype(int), 0, self.nx - 1)
             moj = self._moja(xs, ys) & dentro
             barr = (np.asarray(self.pend)[ii, jj] > PEND_BARRANCO) & dentro
-            malo = (f < D_ORILLA) | ~dentro
+            malo = (f < D_ORILLA) | ~dentro | self._moja(xs, ys, 2.0)
             cl = []
             q = 0
             while q < len(ss):
