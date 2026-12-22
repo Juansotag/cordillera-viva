@@ -416,12 +416,12 @@ window.SERV_MAPA = SERV_MAPA;
       const R_ = TER.resalta;
       if (R_ && R_.celdas) {
         const lado = Math.max(2, R_.dx * v.s);
-        g.fillStyle = "rgba(192, 40, 28, .35)";
+        g.fillStyle = "rgba(0, 170, 220, .45)";
         for (const [x, y] of R_.celdas) { const [X, Y] = P(x, y); g.fillRect(X - lado / 2, Y - lado / 2, lado, lado); }
-        g.strokeStyle = "rgba(192, 40, 28, .9)"; g.lineWidth = 1;
+        g.strokeStyle = "rgba(0, 110, 160, .95)"; g.lineWidth = 1;
         for (const [x, y] of R_.celdas) { const [X, Y] = P(x, y); if (lado > 5) g.strokeRect(X - lado / 2, Y - lado / 2, lado, lado); }
-        if (R_.casa) { const [X, Y] = P(R_.casa[0], R_.casa[1]); g.beginPath(); g.arc(X, Y, 9, 0, 7); g.lineWidth = 3; g.strokeStyle = "#c0281c"; g.stroke();
-          g.beginPath(); g.arc(X, Y, 3, 0, 7); g.fillStyle = "#c0281c"; g.fill(); }
+        if (R_.casa) { const [X, Y] = P(R_.casa[0], R_.casa[1]); g.beginPath(); g.arc(X, Y, 10, 0, 7); g.lineWidth = 4; g.strokeStyle = "#fafbf9"; g.stroke();
+          g.lineWidth = 2.5; g.strokeStyle = "#0077b0"; g.stroke(); g.beginPath(); g.arc(X, Y, 3.5, 0, 7); g.fillStyle = "#0077b0"; g.fill(); }
       }
       if (TER.capas.minas) {
         for (const m of f2.minas) { const [X, Y] = P(m.x, m.y); iconoMapa(g, "mina_" + m.tipo, X, Y, rI); }
@@ -556,6 +556,14 @@ window.SERV_MAPA = SERV_MAPA;
     c.querySelectorAll(".ter-filtro button").forEach(b => b.onclick = () => { TER.filtro = b.dataset.f; pintarNoticias(); });
     c.querySelectorAll("li[data-x]").forEach(li => li.onclick = () => centrar(+li.dataset.x, +li.dataset.y));
   }
+  function encuadrarResalta() {                         // la vista que muestra la casa y todos los lotes de la familia
+    const R_ = TER.resalta, cv = q("ter-canvas"), v = TER.vista; if (!R_ || !v) return;
+    const pts = R_.celdas.map(c => [c[0], c[1]]).concat(R_.casa ? [R_.casa] : []); if (!pts.length) return;
+    const xs = pts.map(p_ => p_[0]), ys = pts.map(p_ => p_[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const W = cv.clientWidth, H = cv.clientHeight, m = 0.15;
+    v.s = Math.min(1500, Math.max(150, Math.min(W * (1 - 2 * m) / Math.max(0.05, x1 - x0), H * (1 - 2 * m) / Math.max(0.05, y1 - y0))));
+    v.ox = W / 2 - (x0 + x1) / 2 * v.s; v.oy = H / 2 - (v.Ly - (y0 + y1) / 2) * v.s; dibujar();
+  }
   function centrar(x, y) {
     const cv = q("ter-canvas"), v = TER.vista; if (!v) return;
     v.s = Math.max(v.s, 900); v.ox = cv.clientWidth / 2 - x * v.s; v.oy = cv.clientHeight / 2 - (v.Ly - y) * v.s;
@@ -681,7 +689,7 @@ window.SERV_MAPA = SERV_MAPA;
     if (f.error) { c.innerHTML = `<div class="ter-ficha"><p class="nota">${escT(f.error)}</p></div>`; return; }
     c.innerHTML = `<div class="ter-ficha">${htmlFicha(f)}</div>`;
     c.querySelectorAll("[data-ft]").forEach(a => a.onclick = () => verFicha(a.dataset.ft, a.dataset.fi));
-    c.querySelectorAll("[data-centrar]").forEach(a => a.onclick = () => { const [x, y] = a.dataset.centrar.split(",").map(Number); centrar(x, y); });
+    c.querySelectorAll("[data-centrar]").forEach(a => a.onclick = () => { if (f.tipo === "hogar" && TER.resalta) { encuadrarResalta(); return; } const [x, y] = a.dataset.centrar.split(",").map(Number); centrar(x, y); });
   }
   const plata = v => v == null ? null : `$${nf(v, Math.abs(v) < 100 ? 1 : 0)}`;
   const lista = (xs, f, max = 60) => xs.length ? `<ul>${xs.slice(0, max).map(f).join("")}</ul>${xs.length > max ? `<p class="nota">… y ${nf(xs.length - max)} más.</p>` : ""}` : `<p class="nota">Ninguno.</p>`;
@@ -718,7 +726,7 @@ window.SERV_MAPA = SERV_MAPA;
     c.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => { const k = th.dataset.k; TER.famOrden = { k, d: o.k === k ? -o.d : (typeof TER.fam.filas[0]?.[k] === "string" ? 1 : -1) }; pintarFamilias(false); dibujar(); });
     c.querySelectorAll("tr[data-id]").forEach(tr => tr.onclick = async () => {
       const id = +tr.dataset.id, f = TER.fam.filas.find(x => x.id === id);
-      await verFicha("hogar", id); if (f && f.x != null) centrar(f.x, f.y);
+      await verFicha("hogar", id); encuadrarResalta();
     });
     const qi = q("ter-fam-q"); qi.oninput = () => { TER.famFiltro = qi.value; const pos = qi.selectionStart; pintarFamilias(false); const n = q("ter-fam-q"); n.focus(); n.setSelectionRange(pos, pos); };
     q("ter-fam-pinta").onchange = ev => { TER.famPinta = ev.target.checked; pintarFamilias(false); dibujar(); };
@@ -768,7 +776,7 @@ window.SERV_MAPA = SERV_MAPA;
         <h3>Lotes</h3>${f.lotes.length ? `<ul>${f.lotes.map(l => `<li>${escT(l.cultivo || "")}: ${nf(l.ha, 2)} ha, ${escT(l.estado)}</li>`).join("")}</ul>` : `<p class="nota">Sin tierra.</p>`}
         ${Object.keys(f.despensa).length ? `<h3>Despensa</h3>${tabla(Object.entries(f.despensa).map(([k, v]) => [escT(k), nf(v, 1)]))}` : ""}
         ${f.deudores && f.deudores.length ? `<h3>Le deben</h3><ul>${f.deudores.map(r => `<li>${enlace("hogar", r.id, r.nombre)}: ${plata(r.deuda)}</li>`).join("")}</ul>` : ""}
-        ${f.x != null ? `<p><a data-centrar="${f.x},${f.y}">Ver su casa y sus lotes en el mapa</a> <small>(en rojo)</small></p>` : ""}${hist(f.historia)}`;
+        ${f.x != null ? `<p><a data-centrar="${f.x},${f.y}">Ver su casa y sus lotes en el mapa</a> <small>(en azul)</small></p>` : ""}${hist(f.historia)}`;
     } else if (f.tipo === "persona") {
       h = `<h2>${escT(f.nombre)}</h2><div class="sub">${f.sexo}, ${nf(f.edad)} años${f.vivo ? "" : f.causa === "se fue" ? " · se fue del territorio" : ` · murió (${escT(f.causa)})`}</div>
         ${tabla([["Nació", fecha(Math.max(0, f.nacio_semana))], ["Salud", f.vivo ? nf(f.salud, 2) : null], ["Hogar", enlace("hogar", f.hogar, "ver hogar")],

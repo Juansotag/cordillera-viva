@@ -287,6 +287,11 @@ class Fase9:
                     "costo_puerta": round(float(self._cpuerta(int(y["i"]) * self.nx + int(y["j"]))), 4),
                     "sendero_km": round(float(s["kmeq"]) / 0.8, 2) if s and s.get("kmeq") else None,
                     "x": (y["j"] + 0.5) * self.dx / 1000, "y": (y["i"] + 0.5) * self.dx / 1000}
+        if ref == "muelle0" and getattr(self, "muelle", None):
+            m = self.muelle
+            return {"tipo": "obra", "obra": "muelle", "nombre": m.get("nombre") or "Muelle", "estado": "abierto",
+                    "quien": "el municipio", "navegacion": "vapor", "abierto_semana": m.get("semana"),
+                    "familias_aportaron": None, "x": m["x"], "y": m["y"]}
         if ref.startswith("agua"):
             k = int(ref[4:])
             n = self.nodos_agua[k] if 0 <= k < len(getattr(self, "nodos_agua", [])) else None

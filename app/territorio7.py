@@ -738,7 +738,7 @@ class Fase7:
             mj = int(self.muelle["x"] * 1000 / self.dx)
             out.append({"tipo": "muelle", "x": self.muelle["x"], "y": self.muelle["y"],
                         "ang": round(self._angulo_hacia(min(mi, self.ny - 1), min(mj, self.nx - 1), agua_nav), 3),
-                        "clase": 3, "nombre": self.muelle.get("nombre")})
+                        "clase": 3, "nombre": self.muelle.get("nombre"), "ref": "muelle0"})
         for k_n, n in enumerate(getattr(self, "nodos_agua", [])):
             s_ = n.get("sitio")
             if not s_ or n.get("estado") not in ("abierto", "construyendo"):
