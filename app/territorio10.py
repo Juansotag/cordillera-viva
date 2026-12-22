@@ -53,8 +53,12 @@ MARGEN_SIN_TIENDA = 0.35        # sin tienda en la zona: comprar en la puerta (y
 MARGEN_MIN, MARGEN_MAX = 0.08, 0.60
 CAP_TIENDA = 10.0               # ventas (a precio de afuera) que atiende una tienda al mes, en sueldos de referencia
 PERIODO_SEM = 4 * SEM
-SGP_EDU, SGP_SALUD = 0.85, 0.70  # parte de la nómina de educación y salud que manda la Nación (transferencias)
-SGP_GENERAL = 0.2               # y una participación de propósito general: 0,2 sueldos de referencia por habitante al año
+SGP_EDU, SGP_SALUD = 0.85, 0.70  # parte de la nómina de educación y salud que manda la Nación al nacer el municipio
+SGP_GENERAL = 0.10              # propósito general: hasta 0,10 sueldos de referencia por habitante al año (nada si es rico)
+SGP_MIN = 0.10                  # lo que la Nación pone siempre, aun en el municipio más rico (el resto lo pone el municipio)
+SGP_PASO = 0.10                 # cuánto puede cambiar la parte de la Nación en un año
+TASA_REF = 0.025                # la tasa con que se mide lo que el municipio podría recaudar
+CUPO_NORMA, CUPO_TOPE = 30, 60  # alumnos por profesor: la norma, y hasta cuánto se amontonan si no hay plata
 CLIENTES_CAJERO = 150           # un cajero por cada 150 clientes (ahorradores y deudores) del banco
 MESES_SIN_PAGO = 3              # el que lleva tres meses sin sueldo renuncia
 EDAD_RETIRO = 65                # jubilación obligatoria de los puestos con sueldo (el alcalde, elegido, no se jubila)
@@ -479,19 +483,20 @@ class Fase10:
             monto = self.sueldos[pu["tipo"]] * f
             emp = pu["emp"]
             if emp == "muni":
-                if M is None:
-                    continue
-                pagado = min(monto, max(0.0, M["tesoro"]))
-                M["tesoro"] -= pagado
-                M["gasto_anio"] = M.get("gasto_anio", 0.0) + pagado
-                M["nomina_anio"] = M.get("nomina_anio", 0.0) + pagado
-                self._sumar("gasto_municipal", pagado)
-                if pagado < monto - 1e-6:
-                    M["atraso"] = M.get("atraso", 0.0) + monto - pagado
-                    pu["sin_pago"] = pu.get("sin_pago", 0) + 1
+                if M is not None:                         # sin municipio todavía, la Nación paga el sueldo completo
+                    pagado = min(monto, max(0.0, M["tesoro"]))
+                    M["tesoro"] -= pagado
+                    M["gasto_anio"] = M.get("gasto_anio", 0.0) + pagado
+                    M["nomina_anio"] = M.get("nomina_anio", 0.0) + pagado
+                    self._sumar("gasto_municipal", pagado)
+                    if pagado < monto - 1e-6:
+                        M["atraso"] = M.get("atraso", 0.0) + monto - pagado
+                        pu["sin_pago"] = pu.get("sin_pago", 0) + 1
+                    else:
+                        pu["sin_pago"] = 0
+                    monto = pagado
                 else:
-                    pu["sin_pago"] = 0
-                monto = pagado
+                    self._sumar10("nacion_directo", monto)
             elif emp.startswith("banco"):
                 b = next((b for b in self.bancos if b["id"] == pu["sede"][1] and b["vivo"]), None)
                 if b is None:
@@ -568,6 +573,7 @@ class Fase10:
         familia decide si matricula a sus niños; se arman los cursos y se piden los profesores."""
         sedes = self._sedes()
         cob = {s["sid"]: (s["cob_suma"] / s["cob_n"] if s.get("cob_n") else 0.0) for s in sedes}
+        haci = {s["sid"]: max(1.0, s.get("tam_curso", 0.0) / CUPO_NORMA) for s in sedes}   # 60 por curso: el doble
         for s in sedes:
             s["cobertura_docente"] = round(cob[s["sid"]], 2)
         pasan = repiten = grad = 0
@@ -579,7 +585,7 @@ class Fase10:
                 h = self.hogares.get(self.p_hogar[p])
                 hambre = max(0.0, 0.85 - getattr(h, "comida_ratio", 1.0)) / 0.85 if h else 0.0
                 c = cob.get(self.p_sede[p], 0.0)
-                rep = 0.03 + 0.20 * hambre + 0.12 * (1 - self.p_salud[p]) + 0.45 * (1 - c)
+                rep = min(0.9, (0.03 + 0.20 * hambre + 0.12 * (1 - self.p_salud[p]) + 0.45 * (1 - c)) * haci.get(self.p_sede[p], 1.0))
                 if self.rng.random() < rep:
                     repiten += 1
                 else:
@@ -631,7 +637,7 @@ class Fase10:
         # cursos de cada sede, ampliaciones y sedes nuevas
         for s in list(sedes):
             alumnos = cupo.get(s["sid"], [])
-            if len(alumnos) > CURSO_MAX * s["aulas"]:
+            if len(alumnos) > self._cupo_curso() * s["aulas"]:
                 if s["aulas"] < AULAS_MAX:
                     self._ampliar_sede(s, len(alumnos))
                 else:
@@ -665,17 +671,26 @@ class Fase10:
                 cursos.append((g0 + grupo, n0 + n))
             else:
                 cursos.append((grupo, n))
+        s["grupos"] = cursos
+        s["alumnos"] = len(alumnos)
+        self._repartir_cursos(s)
+        s["cob_suma"], s["cob_n"] = 0.0, 0
+
+    def _repartir_cursos(self, s):
+        """Parte cada grupo de grados en cursos de a lo sumo 'cupo' alumnos (30 por norma; hasta 60 si el municipio
+        no tiene con qué pagar más profesores) y pide un profesor por curso."""
+        cupo = self._cupo_curso()
         out = []
-        for grados, n in cursos:
-            k = max(1, math.ceil(n / CURSO_MAX))
+        for grados, n in s.get("grupos", []):
+            k = max(1, math.ceil(n / cupo))
             for q in range(k):
                 out.append({"grados": grados, "n": n // k + (1 if q < n % k else 0)})
         s["cursos"] = out
-        s["alumnos"] = len(alumnos)
+        s["tam_curso"] = round(sum(c["n"] for c in out) / len(out), 1) if out else 0.0
         sede = ("serv", s["sid"])
         self._ajustar_puestos("profesor", "muni", sede, len(out))
-        self._ajustar_puestos("director", "muni", sede, 1 if out else 0)
-        s["cob_suma"], s["cob_n"] = 0.0, 0
+        # director solo en sedes de 4 cursos o más; en las chicas uno de los profesores hace de director (escuela unitaria)
+        self._ajustar_puestos("director", "muni", sede, 1 if len(out) >= 4 else 0)
 
     def _ampliar_sede(self, s, n):
         M = self.municipio
@@ -731,7 +746,8 @@ class Fase10:
             sede = ("serv", s["sid"])
             self._ajustar_puestos("medico", "muni", sede, 3 if s["tipo"] == "hospital" else 1)
             tope = 12 if s["tipo"] == "hospital" else 6
-            self._ajustar_puestos("enfermero", "muni", sede, int(np.clip(math.ceil(max(enf / 25, len(hs) / 150)), 1, tope)))
+            ef = (self.municipio or {}).get("enf_frac", 1.0)            # en crisis, la mitad de los enfermeros
+            self._ajustar_puestos("enfermero", "muni", sede, int(np.clip(math.ceil(ef * max(enf / 25, len(hs) / 150)), 1, tope)))
             s["enfermos"], s["hogares"] = enf, len(hs)
         del_anio = sum(sum(v[-SEM:]) for k, v in self.series.items() if k.startswith("delito_")) / 4.33
         tot = max(1, sum(cubre_p.values()))
@@ -893,15 +909,61 @@ class Fase10:
         self.f10[k] = self.f10.get(k, 0.0) + v
 
     # ------------------------------------------------------------------ gobierno
+    def _sgp(self):
+        """Partes que pone la Nación: (de la nómina de educación, de la de salud, propósito general por habitante al año
+        en sueldos de referencia). Cambian cada febrero según la autonomía del municipio (ver _autonomia)."""
+        M = self.municipio or {}
+        return (M.get("sgp_edu", SGP_EDU), M.get("sgp_sal", SGP_SALUD), M.get("sgp_gen", SGP_GENERAL))
+
+    def _autonomia(self, rec, gasto_pot):
+        """Qué tanto puede pagarse el municipio solo: lo que recaudaría con una tasa del 2,5 % (con la eficiencia de
+        recaudo que tiene: sin funcionarios cobra la mitad), más una quinta parte de lo que tiene guardado, frente a todo lo que cuesta su nómina y su mantenimiento en un año.
+        0 = nada (la Nación pone casi todo); 1 o más = se paga solo (la Nación pone el 10 %)."""
+        M = self.municipio
+        tasa = max(1e-3, self._plataforma()["tasa"])
+        base = rec / tasa                                # lo que se gravó el año pasado, con el recaudo que de verdad tiene
+        propio = TASA_REF * base + 0.2 * max(0.0, M["tesoro"])
+        return propio / max(1.0, gasto_pot)
+
+    def _ajustar_sgp(self, a):
+        """Cada febrero la Nación acerca su parte a la meta, a lo sumo 10 puntos por año: con autonomía 0 pone el 95 %
+        de educación, el 85 % de salud y todo el propósito general; con autonomía 1, el 10 % y nada de propósito general."""
+        M = self.municipio
+        a = max(0.0, min(1.0, a))
+        meta_e = max(SGP_MIN, 0.95 - 0.85 * a)
+        meta_s = max(SGP_MIN, 0.85 - 0.75 * a)
+        meta_g = SGP_GENERAL * (1 - a)
+        e0, s0, g0 = self._sgp()
+        paso = lambda v, m, d: v + max(-d, min(d, m - v))
+        M["sgp_edu"], M["sgp_sal"] = paso(e0, meta_e, SGP_PASO), paso(s0, meta_s, SGP_PASO)
+        M["sgp_gen"] = paso(g0, meta_g, SGP_GENERAL * 0.25)
+        M["autonomia"] = round(a, 3)
+        ult = M.get("sgp_aviso", SGP_EDU)
+        if abs(M["sgp_edu"] - ult) >= 0.05:
+            M["sgp_aviso"] = M["sgp_edu"]
+            sube = M["sgp_edu"] > ult
+            self._noticia("estado", f"La Nación {'sube' if sube else 'baja'} sus giros a {M['nombre']}: el municipio "
+                                    f"{'puede pagarse menos' if sube else 'ya puede pagarse más'} de lo que cuesta "
+                                    f"(autonomía {round(100 * a)} %). Ahora la Nación pone el {round(100 * M['sgp_edu'])} % "
+                                    f"de la nómina de educación y el {round(100 * M['sgp_sal'])} % de la de salud.")
+
+    def _cupo_curso(self):
+        M = self.municipio
+        return int(M.get("cupo_curso", CUPO_NORMA)) if M else CUPO_NORMA
+
+    def _profesores_con(self, cupo):
+        return sum(math.ceil(n / cupo) for s in self._sedes() for _, n in s.get("grupos", []))
+
     def _transferencias_mes(self):
-        """La Nación le manda al municipio el 85 % de la nómina de educación y el 70 % de la de salud."""
+        """La Nación le manda al municipio su parte de la nómina de educación y de salud, y el propósito general."""
         M = self.municipio
         if M is None:
             return
         edu = sum(self.sueldos[pu["tipo"]] for pu in self.puestos.values() if pu["pid"] >= 0 and pu["tipo"] in ("profesor", "director"))
         sal = sum(self.sueldos[pu["tipo"]] for pu in self.puestos.values() if pu["pid"] >= 0 and pu["tipo"] in ("medico", "enfermero"))
         pob = sum(1 for v in self.p_vivo if v)
-        t = SGP_EDU * edu + SGP_SALUD * sal + SGP_GENERAL * self.sueldo_ref * pob / 12
+        se, ss, sg = self._sgp()
+        t = se * edu + ss * sal + sg * self.sueldo_ref * pob / 12
         M["tesoro"] += t
         M["transfer_anio"] = M.get("transfer_anio", 0.0) + t
         self._sumar10("transferencias", t)
@@ -943,7 +1005,8 @@ class Fase10:
             return 0.0
         edu = sum(self.sueldos[pu["tipo"]] for pu in self.puestos.values() if pu["pid"] >= 0 and pu["tipo"] in ("profesor", "director"))
         sal = sum(self.sueldos[pu["tipo"]] for pu in self.puestos.values() if pu["pid"] >= 0 and pu["tipo"] in ("medico", "enfermero"))
-        propia = self._nomina_mes() - SGP_EDU * edu - SGP_SALUD * sal
+        se, ss, _ = self._sgp()
+        propia = self._nomina_mes() - se * edu - ss * sal
         return 3 * max(0.0, propia)
 
     def _adultos_todos(self):
@@ -1118,6 +1181,43 @@ class Fase10:
         # concejales que ya no están
         self.gob["concejo"] = [(p, k) for p, k in self.gob["concejo"] if self.p_vivo[p]]
 
+    def _deterioro_caminos(self):
+        """Si el año pasado el municipio no alcanzó a pagar más de una cuarta parte del mantenimiento, los caminos se
+        gastan: los tramos carreteables o de carretera con menos tráfico por peso de mantenimiento bajan un nivel, hasta que
+        lo que dejan de costar al año cubre lo que faltó. Así la red se acomoda a lo que el municipio puede sostener."""
+        M = self.municipio
+        falta, M["mant_falta"] = M.get("mant_falta", 0.0), 0.0
+        if falta > 0.25 * max(1.0, M.get("costo_anual", 0.0)):
+            self._bajar_caminos(falta, "Sin plata para mantenerlos")
+
+    def _bajar_caminos(self, falta, motivo):
+        """Baja un nivel los tramos carreteables o de carretera con menos tráfico por peso de mantenimiento hasta ahorrar
+        'falta' al año. Devuelve lo ahorrado."""
+        M = self.municipio
+        if not hasattr(self, "trazados"):
+            return 0.0
+        import territorio5 as T5
+        cand = sorted([(t.get("trafico", 0.0) / max(1e-6, T5.MANT_KM[t["nivel"]] * t["largo_km"]), tid, t)
+                       for tid, t in self._abiertos().items()
+                       if t["nivel"] >= 3 and not t.get("tren") and not t.get("acceso") and not t.get("mejorando")],
+                      key=lambda c: c[0])
+        ahorro, bajan = 0.0, []
+        for _, tid, t in cand:
+            if ahorro >= falta:
+                break
+            ahorro += (T5.MANT_KM[t["nivel"]] - T5.MANT_KM[t["nivel"] - 1]) * t["largo_km"]
+            t["nivel"] -= 1
+            t["deteriorado"] = self.semana
+            bajan.append(t)
+            self._red_cambio(t["xy"])
+        if bajan:
+            self._recalcular_transporte()
+            km = sum(t["largo_km"] for t in bajan)
+            M["costo_anual"] = max(0.0, M.get("costo_anual", 0.0) - ahorro)
+            self._noticia("caminos", f"{motivo}, se deterioran {len(bajan)} tramos de camino ({km:.1f} km) "
+                                     f"en {M['nombre']}: bajan de nivel y ahora cuestan ${_miles(ahorro)} menos al año.")
+        return ahorro
+
     def _presupuesto(self):
         """Cada febrero: el concejo aprueba el presupuesto. Gastos: la nómina del municipio (menos lo que manda la
         Nación) y el mantenimiento. Ingresos: lo recaudado el año anterior. Si no alcanza: primero menos funcionarios
@@ -1130,11 +1230,33 @@ class Fase10:
         P = self._plataforma()
         hog = sum(1 for h in self.hogares.values() if h.vivo)
         rec = float(sum(self.series.get("recaudo", [])[-SEM:]))
+        self._deterioro_caminos()
+        # acuerdo de reestructuración (como la Ley 550): con una deuda de más de tres años de recaudo, el banco congela los
+        # intereses y el municipio solo abona capital, hasta que la deuda baje de año y medio de recaudo
+        d_ = M.get("deuda", 0.0)
+        if not M.get("acuerdo") and d_ > 3 * max(rec, 100):
+            M["acuerdo"] = True
+            self._noticia("estado", f"{M['nombre']} entra en acuerdo de reestructuración: debe ${_miles(d_)}, más de tres años "
+                                    f"de lo que recauda. El banco le congela los intereses y el municipio solo abona capital.")
+        elif M.get("acuerdo") and d_ < 1.5 * max(rec, 100):
+            M["acuerdo"] = False
+            self._noticia("estado", f"{M['nombre']} sale del acuerdo de reestructuración: la deuda ya es manejable.")
         edu = sum(self.sueldos[pu["tipo"]] for pu in self.puestos.values() if pu["tipo"] in ("profesor", "director"))
         sal = sum(self.sueldos[pu["tipo"]] for pu in self.puestos.values() if pu["tipo"] in ("medico", "enfermero"))
         pob = sum(1 for v in self.p_vivo if v)
-        transf = 12 * (SGP_EDU * edu + SGP_SALUD * sal) + SGP_GENERAL * self.sueldo_ref * pob
         mant = M.get("costo_anual", 0.0)
+        # cuánto se puede pagar solo el municipio y, con eso, cuánto pone la Nación este año
+        meta0 = max(1, round(P["nomina"] * max(1.0, hog / 150)))
+        gasto_pot = 12 * sum(self.sueldos[pu["tipo"]] for pu in self.puestos.values()
+                             if pu["emp"] == "muni" and pu["tipo"] != "funcionario") \
+            + 12 * meta0 * self.sueldos["funcionario"] + mant
+        self._ajustar_sgp(self._autonomia(rec, gasto_pot))
+        se, ss, sg = self._sgp()
+        transf = 12 * (se * edu + ss * sal) + sg * self.sueldo_ref * pob
+        import territorio6 as T6                         # la cuota del año de la deuda también es gasto
+        d_ = M.get("deuda", 0.0)
+        tm = 0.0 if M.get("acuerdo") else self._tasa_muni_mes()
+        servicio_deuda = min(d_ * (1 + 12 * tm), 12 * d_ * (tm + T6.AMORT_MUNI)) if d_ > 0 else 0.0
 
         def gasto(nf, pol_min=False):
             g = 0.0
@@ -1145,7 +1267,7 @@ class Fase10:
                     continue
                 g += 12 * self.sueldos[pu["tipo"]]
             g += 12 * nf * self.sueldos["funcionario"]
-            return g + mant
+            return g + mant + servicio_deuda
         ingreso = rec + transf + 0.3 * max(0.0, M["tesoro"])
         meta = max(1, round(P["nomina"] * max(1.0, hog / 150)))
         nf = meta
@@ -1160,6 +1282,32 @@ class Fase10:
                 self._prestamo_muni(deficit)
                 decision.append(f"pide prestados ${_miles(deficit)}")
                 deficit = 0
+        if deficit > 0:                                   # amontonar los cursos: menos profesores, más repitencia
+            cupo0 = cupo = self._cupo_curso()
+            p0, ahorro = self._profesores_con(cupo0), 0.0
+            costo_prof = 12 * self.sueldos["profesor"] * (1 - se)
+            while cupo < CUPO_TOPE and ahorro < deficit:
+                cupo += 5
+                ahorro = (p0 - self._profesores_con(cupo)) * costo_prof
+            while cupo > cupo0 and self._profesores_con(cupo - 5) == self._profesores_con(cupo):
+                cupo -= 5                                 # solo hasta donde de verdad sobra un profesor
+            if cupo > cupo0 and ahorro > 0:
+                M["cupo_curso"] = cupo
+                for sd in self._sedes():
+                    self._repartir_cursos(sd)
+                deficit -= ahorro
+                decision.append(f"amontona los cursos hasta {cupo} alumnos por profesor ({p0 - self._profesores_con(cupo)} profesores menos)")
+        if deficit > 0 and M.get("enf_frac", 1.0) > 0.5:  # la mitad de los enfermeros
+            ahorro = 0.5 * sum(12 * self.sueldos["enfermero"] for pu in self.puestos.values() if pu["tipo"] == "enfermero") * (1 - ss)
+            M["enf_frac"] = 0.5
+            deficit -= ahorro
+            decision.append("deja la mitad de los enfermeros")
+        if deficit > 0:                                   # dejar de mantener los caminos más caros y menos usados
+            ahorro = self._bajar_caminos(deficit, "El concejo deja de mantenerlos")
+            if ahorro > 0:
+                deficit -= ahorro
+                mant -= ahorro
+                decision.append(f"deja de mantener caminos (ahorra ${_miles(ahorro)} al año)")
         if deficit > 0:
             self.recorte_policia = True
             decision.append("deja solo un policía por estación")
@@ -1173,9 +1321,27 @@ class Fase10:
                     deficit -= 12 * self.sueldos["policia"] + T2.SERVICIOS[t][2]
                     if deficit <= 0:
                         break
-        # subsidio de la plataforma: una parte de lo que sobra va a las familias más pobres
+        # si sobra, primero se deshace lo recortado: los enfermeros y, de a 5 alumnos, el hacinamiento
         sobra = M["tesoro"] - self._reserva_nomina() - 200
-        if P["subsidio"] > 0 and sobra > 0:
+        if deficit <= 0 and not decision and sobra > 0:
+            if M.get("enf_frac", 1.0) < 1.0:
+                M["enf_frac"] = 1.0
+                decision.append("vuelve a contratar todos los enfermeros")
+            cupo = self._cupo_curso()
+            while cupo > CUPO_NORMA:
+                extra = (self._profesores_con(cupo - 5) - self._profesores_con(cupo)) * 12 * self.sueldos["profesor"] * (1 - se)
+                if extra > 0.5 * sobra:
+                    break
+                cupo -= 5
+                sobra -= extra
+            if cupo < self._cupo_curso():
+                M["cupo_curso"] = cupo
+                for sd in self._sedes():
+                    self._repartir_cursos(sd)
+                decision.append(f"descongestiona los cursos: hasta {cupo} alumnos por profesor")
+            sobra = M["tesoro"] - self._reserva_nomina() - 200
+        # subsidio de la plataforma: una parte de lo que sobra va a las familias más pobres
+        if P["subsidio"] > 0 and sobra > 0 and deficit <= 0 and not decision:   # nada de subsidio con plata prestada
             pobres = sorted([h for h in self.hogares.values() if h.vivo and h.bienestar < 0.5], key=lambda h: h.bienestar)[:max(1, hog // 10)]
             if pobres:
                 monto = P["subsidio"] * sobra
@@ -1189,7 +1355,11 @@ class Fase10:
                 decision.append(f"reparte ${_miles(monto)} de subsidio entre {len(pobres)} familias pobres")
         self.gob["funcionarios"] = int(nf)
         M["presupuesto"] = {"anio": self.semana // SEM, "recaudo": round(rec, 1), "transferencias": round(transf, 1),
-                            "nomina": round(gasto(nf) - mant, 1), "mantenimiento": round(mant, 1), "funcionarios": int(nf),
+                            "autonomia": M.get("autonomia"), "sgp_edu": round(100 * se), "sgp_sal": round(100 * ss),
+                            "sgp_gen": round(sg * self.sueldo_ref * pob, 1), "cupo_curso": self._cupo_curso(),
+                            "enfermeros_mitad": M.get("enf_frac", 1.0) < 1.0,
+                            "nomina": round(gasto(nf) - mant - servicio_deuda, 1), "mantenimiento": round(mant, 1),
+                            "deuda_servicio": round(servicio_deuda, 1), "funcionarios": int(nf),
                             "decisiones": decision}
         M["transfer_anio"] = 0.0
         M["nomina_anio"] = 0.0
@@ -1568,6 +1738,10 @@ class Fase10:
                s("de_afuera", "Empleados que vinieron de afuera", "%", g, "Parte de los puestos ocupados por gente que llegó para el cargo."),
                s("nomina_municipal", "Nómina municipal", "$/mes", c, "Lo que paga el municipio en sueldos al mes."),
                s("transferencias", "Transferencias de la Nación", "$/mes", c, "Plata que manda la Nación para pagar educación y salud."),
+               s("autonomia", "Autonomía fiscal", "%", c, "Lo que el municipio podría pagarse solo (recaudo a tasa de 2,5 % más un quinto del tesoro) frente a lo que cuesta en un año."),
+               s("sgp_edu", "Parte de la Nación en educación", "%", c, "Qué parte de la nómina de educación pone la Nación."),
+               s("sgp_sal", "Parte de la Nación en salud", "%", c, "Qué parte de la nómina de salud pone la Nación."),
+               s("cupo_curso", "Tope de alumnos por curso", "alumnos", e, "30 por norma; más si el municipio no tiene con qué pagar profesores."),
                s("tasa_impuesto", "Impuesto efectivo", "%", c, "Parte del ingreso que de verdad cobra el municipio (tasa del partido × eficiencia)."),
                s("concejales", "Concejales", "personas", c, "Tamaño del concejo: 3 más uno por cada 100 adultos, hasta 21."),
                s("participacion", "Participación electoral", "%", c, "Adultos que votaron en la última elección."),
@@ -1614,6 +1788,10 @@ class Fase10:
         v["de_afuera"] = 100 * sum(1 for pu in occ if pu["ext"]) / max(1, len(occ))
         v["nomina_municipal"] = self._nomina_mes()
         v["transferencias"] = self.f10_ult.get("transferencias", 0.0) if hasattr(self, "f10_ult") else 0.0
+        se, ss, _ = self._sgp()
+        v["autonomia"] = 100 * (self.municipio or {}).get("autonomia", 0.0) if self.municipio else 0.0
+        v["sgp_edu"], v["sgp_sal"] = (100 * se, 100 * ss) if self.municipio else (100.0, 100.0)
+        v["cupo_curso"] = float(self._cupo_curso())
         v["tasa_impuesto"] = 100 * self._tasa_impuesto() if self.municipio else 0.0
         g = self.gob or {}
         v["concejales"] = len(g.get("concejo", []))
@@ -1637,7 +1815,13 @@ class Fase10:
         v["pastoral"] = f.get("pastoral", 0.0)
         v["embarazadas"] = sum(1 for p in range(len(self.p_emb)) if self.p_emb[p] >= 0 and self.p_vivo[p])
         self._f10c = v
+        n_ser = len(self.series.get("semana", [])) - 1
         for k, x in v.items():
+            if k not in self.series:                     # una serie nueva en una partida vieja: ceros hacia atrás
+                e = next((e for e in self._series_fase10() if e["id"] == k), None)
+                if e is not None:
+                    self.catalogo.append(e)
+                self.series[k] = [0.0] * max(0, n_ser)
             put(k, x)
 
 

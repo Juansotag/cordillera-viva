@@ -124,6 +124,7 @@
       ["concejo", "Concejo y alcalde hoy" + (terr ? "" : " · todo el territorio"), 6],
       ["resultados", "Resultados de cada elección" + (terr ? "" : " · todo el territorio"), 6],
       ["puestos", "Puestos con sueldo hoy" + (terr ? "" : " · todo el territorio"), 6],
+      ["fiscal", "Finanzas del municipio: quién pone la plata" + (terr ? "" : " · todo el territorio"), 6],
       ["escolaridad", "Bachilleres y años de escuela" + (terr ? "" : " · todo el territorio"), 6],
       ["fletes", "Transporte: flete y carga" + (terr ? "" : " · todo el territorio"), 12],
       ["eventos", "Desastres: cuándo, qué y cuánto costaron" + (terr ? "" : " · todo el territorio"), 12]];
@@ -225,6 +226,12 @@
           nota: `sueldo $${nf(PU.sueldos[n], 0)} al mes` })), ley("puestos"), "puestos");
         ley("puestos").innerHTML += `<span class="tb-nota">Sueldo de referencia: $${nf(PU.sueldo_ref, 1)} al mes. Jubilados con pensión: ${nf(PU.pensionados)} ($${nf(PU.pensiones_mes, 0)} al mes, los paga la Nación).</span>`;
       } else vacio(cv("puestos"), "Todavía no hay puestos con sueldo");
+      if ((TB.D.valores.autonomia || []).some(x => x > 0))
+        lineas(cv("fiscal"), [{ nombre: "Autonomía fiscal", ...serie("autonomia"), color: CAT[2], u: "%" },
+                              { nombre: "La Nación pone de educación", ...serie("sgp_edu"), color: CAT[0], u: "%" },
+                              { nombre: "La Nación pone de salud", ...serie("sgp_sal"), color: CAT[1], u: "%" },
+                              { nombre: "Tope de alumnos por curso", ...serie("cupo_curso"), color: "#8a8f8a", u: "alumnos" }], { ley: ley("fiscal") });
+      else vacio(cv("fiscal"), "Todavía no hay municipio, o la partida aún no ha corrido un febrero con las reglas nuevas");
       lineas(cv("escolaridad"), [{ nombre: "Bachilleres", ...serie("bachilleres"), color: CAT[0], u: "personas" }], { ley: ley("escolaridad") });
     }
     lineas(cv("fletes"), [{ nombre: "Factor del flete (× referencia)", ...serie("factor_flete"), color: CAT[1], u: "×" },

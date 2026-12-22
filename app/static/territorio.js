@@ -709,7 +709,12 @@ window.SERV_MAPA = SERV_MAPA;
       ${f.proxima != null ? `<p class="nota">Próximas elecciones: ${fecha(f.proxima).toLowerCase()}.</p>` : ""}
       <h3>Concejo (${nf(f.concejo.length)})</h3><ul>${f.concejo.map(r => `<li>${col(r.partido)}${enlace("persona", r.id, r.nombre)} · ${escT(r.partido)}${r.puesto ? ` · ${escT(r.puesto)}` : ""}</li>`).join("")}</ul>
       <h3>Funcionarios</h3>${lista(f.funcionarios || [], staff)}
-      ${pr ? `<h3>Presupuesto del año ${pr.anio}</h3>${tabla([["Recaudo del año anterior", plata(pr.recaudo)], ["Transferencias de la Nación", plata(pr.transferencias)], ["Nómina", plata(pr.nomina)], ["Mantenimiento", plata(pr.mantenimiento)], ["Funcionarios aprobados", nf(pr.funcionarios)], ["Nómina de este mes", plata(f.nomina_mes)]])}${pr.decisiones && pr.decisiones.length ? `<p class="nota">El concejo: ${pr.decisiones.map(escT).join("; ")}.</p>` : ""}` : ""}`;
+      ${pr ? `<h3>Presupuesto del año ${pr.anio}</h3>${tabla([["Recaudo del año anterior", plata(pr.recaudo)], ["Transferencias de la Nación", plata(pr.transferencias)],
+        ["Autonomía fiscal", pr.autonomia != null ? `${nf(100 * pr.autonomia)} %` : null],
+        ["La Nación pone", pr.sgp_edu != null ? `${nf(pr.sgp_edu)} % de educación, ${nf(pr.sgp_sal)} % de salud y ${plata(pr.sgp_gen)} de propósito general` : null],
+        ["Nómina", plata(pr.nomina)], ["Mantenimiento", plata(pr.mantenimiento)], ["Cuotas de la deuda", pr.deuda_servicio ? plata(pr.deuda_servicio) : null],
+        ["Funcionarios aprobados", nf(pr.funcionarios)], ["Tope de alumnos por curso", pr.cupo_curso && pr.cupo_curso > 30 ? `${nf(pr.cupo_curso)} (hacinamiento)` : null],
+        ["Enfermeros", pr.enfermeros_mitad ? "la mitad, por recorte" : null], ["Nómina de este mes", plata(f.nomina_mes)]])}${pr.decisiones && pr.decisiones.length ? `<p class="nota">El concejo: ${pr.decisiones.map(escT).join("; ")}.</p>` : ""}` : ""}`;
     if (f.elecciones && f.elecciones.length) {
       h += `<h3>Elecciones</h3>` + f.elecciones.slice(0, 4).map(e => {
         const tot = Object.values(e.votos).reduce((a, b) => a + b, 0) || 1;

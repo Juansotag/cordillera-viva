@@ -305,7 +305,7 @@ class Fase6:
             return
         d = M.get("deuda", 0.0)
         if d > 0.01:
-            interes = d * self._tasa_muni_mes()
+            interes = 0.0 if M.get("acuerdo") else d * self._tasa_muni_mes()   # en acuerdo de reestructuración, sin intereses
             cuota = min(d + interes, interes + AMORT_MUNI * d)
             paga = min(cuota, max(0.0, M["tesoro"] - 50))
             M["tesoro"] -= paga

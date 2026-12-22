@@ -1336,7 +1336,8 @@ class Fase5:
         return km, cort
 
     def _mantenimiento_red(self):
-        return sum(MANT_KM[t["nivel"]] * t["largo_km"] for t in self._abiertos().values() if not t.get("acceso"))
+        # el tren y los accesos de afuera los mantiene la Nación, no el municipio
+        return sum(MANT_KM[t["nivel"]] * t["largo_km"] for t in self._abiertos().values() if not t.get("acceso") and not t.get("tren"))
 
     def _vista_red(self):
         """Para la página: sin rejilla; los caminos con su nivel, si están cortados, en obra (con su avance) o son el tren."""

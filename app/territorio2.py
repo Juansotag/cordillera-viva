@@ -530,7 +530,11 @@ class Fase2:
             anual = sum(SERVICIOS[s["tipo"]][2] for s in self.servicios) * (1 + pob / 1000)   # maestros, médicos, policías
         anual += self._mantenimiento_red()                             # mantenimiento por km y año
         M["costo_anual"] = anual
-        pago = min(M["tesoro"], anual / 12)
+        libre = M["tesoro"]
+        if getattr(self, "sociedad_v", 0) >= 1 and hasattr(self, "_reserva_nomina"):
+            libre -= self._reserva_nomina() / 3            # primero los sueldos del mes; el mantenimiento con lo que quede
+        pago = max(0.0, min(libre, anual / 12))
+        M["mant_falta"] = M.get("mant_falta", 0.0) + anual / 12 - pago     # lo que no alcanzó: los caminos se gastan
         M["tesoro"] -= pago
         M["gasto_anio"] += pago
         self._sumar("gasto_municipal", pago)
@@ -554,8 +558,9 @@ class Fase2:
         if cab and pob_t >= 3000 and ("hospital", cab["id"]) not in tiene:
             pedidos.append(("hospital", cab))
         for tipo, a in pedidos:
-            if getattr(self, "cerrados", {}).get((tipo, a["id"]), -1) > self.semana:
-                continue                                  # el concejo lo cerró hace poco
+            cerr = getattr(self, "cerrados", {}).get((tipo, a["id"]))
+            if cerr is not None and (cerr > self.semana or M.get("presupuesto", {}).get("decisiones")):
+                continue                                  # el concejo lo cerró: no se reabre mientras siga recortando
             costo = SERVICIOS[tipo][1]
             if M["tesoro"] - costo < 80:
                 break
