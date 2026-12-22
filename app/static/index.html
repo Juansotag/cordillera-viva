@@ -6848,7 +6848,11 @@ function geometriaCasas() {
           return sL + (sR - sL) * (t + half) / (2 * half) + 0.22; };
         for (let t = -mitad + 0.25; t <= mitad - 0.25 + 1e-6; t += 1.0) {
           const Q = [[e0, t - 0.25], [e1, t - 0.25], [e1, t + 0.25], [e0, t + 0.25]].map(([e, tt]) => { const [x, y] = P_(e, tt); return [wX(x), (sup(e, tt) - nm) * k, wZ(y)]; });
-          for (const V of [Q[0], Q[1], Q[2], Q[0], Q[2], Q[3]]) oz.push(V[0], V[1], V[2], 0, 1, 0, 0, 0);
+          // que la cara mire hacia arriba (en un extremo de la calle el orden de los vértices salía al revés y la franja
+          // se veía gris oscura, iluminada por debajo)
+          const qa = [Q[1][0] - Q[0][0], Q[1][2] - Q[0][2]], qb = [Q[2][0] - Q[0][0], Q[2][2] - Q[0][2]];
+          const arriba = qa[1] * qb[0] - qa[0] * qb[1] > 0;
+          for (const V of arriba ? [Q[0], Q[1], Q[2], Q[0], Q[2], Q[3]] : [Q[0], Q[2], Q[1], Q[0], Q[3], Q[2]]) oz.push(V[0], V[1], V[2], 0, 1, 0, 0, 0);
         }
       }
     } else cinta(col, xa, ya, xb, yb, w, 0.12, puente, tipo === "escalinata");

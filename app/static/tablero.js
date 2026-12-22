@@ -205,6 +205,7 @@
       const PART = [["conservador", "Conservador", "#2a5bd7"], ["liberal", "Liberal", "#d93a2b"], ["socialista", "Socialista", "#b0186d"], ["cristiano", "Cristiano", "#7b4fc4"], ["tecnocrata", "Tecnócrata", "#13866f"]];
       lineas(cv("elecciones"), PART.map(([k, n, col]) => ({ nombre: n, ...serie("votos_" + k), color: col, u: "%" })).concat([{ nombre: "Participación", ...serie("participacion"), color: "#8a8f8c", u: "%" }]), { ley: ley("elecciones") });
       const G = TB.F.gobierno;
+      cv("concejo").style.height = "250px";
       if (G && G.concejo.length) hemiciclo(cv("concejo"), G, ley("concejo")); else vacio(cv("concejo"), "Todavía no hay concejo");
       if (G && G.elecciones.length) {
         const orden = Object.keys(G.partidos);
@@ -235,23 +236,27 @@
     const { g, W, H } = lienzo(cv);
     const ORD = ["socialista", "liberal", "tecnocrata", "cristiano", "conservador"];
     const sillas = G.concejo.slice().sort((a, b) => ORD.indexOf(a) - ORD.indexOf(b)), n = sillas.length;
-    const filas = n <= 7 ? 1 : n <= 15 ? 2 : 3;
-    const cx = W / 2, cy = H - 34, R = Math.min(W / 2 - 16, H - 52), r0 = R * (filas === 1 ? 0.78 : 0.5);
-    const radios = [...Array(filas)].map((_, k) => filas === 1 ? R * 0.78 : r0 + (R - r0) * k / (filas - 1));
+    const filas = n <= 12 ? 1 : 2;
+    // radio de cada fila y cuántas sillas le tocan (proporcional al largo del arco); abajo quedan dos líneas de texto
+    const cx = W / 2, R = Math.max(40, Math.min(W / 2 - 20, H - 70)), cy = 18 + R;
+    const radios = [...Array(filas)].map((_, k) => filas === 1 ? R * 0.8 : R * (0.55 + 0.45 * k / (filas - 1)));
     const sumR = radios.reduce((a, b) => a + b, 0);
-    let cupos = radios.map(r => Math.max(1, Math.round(n * r / sumR)));
+    let cupos = radios.map(r => Math.max(2, Math.round(n * r / sumR)));
     while (cupos.reduce((a, b) => a + b, 0) > n) cupos[cupos.indexOf(Math.max(...cupos))]--;
     while (cupos.reduce((a, b) => a + b, 0) < n) cupos[cupos.length - 1]++;
     const pos = [];
     radios.forEach((r, k) => { const m = cupos[k]; for (let i = 0; i < m; i++) { const t = m === 1 ? Math.PI / 2 : Math.PI - Math.PI * i / (m - 1); pos.push({ x: cx + r * Math.cos(t), y: cy - r * Math.sin(t), t }); } });
-    pos.sort((a, b) => b.t - a.t);
-    const rad = Math.max(5, Math.min(14, (Math.PI * R / Math.max(...cupos)) * 0.36));
+    pos.sort((a, b) => b.t - a.t || a.y - b.y);
+    const paso = Math.min(...radios.map((r, k) => cupos[k] > 1 ? Math.PI * r / (cupos[k] - 1) : 99)), entre = filas > 1 ? radios[1] - radios[0] : 99;
+    const rad = Math.max(4, Math.min(16, 0.42 * Math.min(paso, entre)));
     pos.forEach((p, i) => { const k = sillas[i]; g.fillStyle = G.partidos[k].color; g.beginPath(); g.arc(p.x, p.y, rad, 0, 2 * Math.PI); g.fill(); });
-    g.fillStyle = TINTA; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = "600 13px Archivo, sans-serif";
-    g.fillText(`${n} concejales`, cx, cy - 4);
-    g.font = "10.5px Archivo, sans-serif"; g.fillStyle = GRIS;
-    if (G.alcalde) g.fillText(`Alcalde: ${G.alcalde} (${G.partidos[G.partido_alcalde].nombre})`, cx, cy + 16);
-    if (G.proxima != null) g.fillText(`Próximas elecciones: año ${Math.floor(G.proxima / 52)}`, cx, cy + 29);
+    g.fillStyle = TINTA; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = "600 15px Archivo, sans-serif";
+    g.fillText(`${n}`, cx, cy - 18); g.font = "10.5px Archivo, sans-serif"; g.fillText("concejales", cx, cy - 4);
+    g.fillStyle = GRIS;
+    if (G.alcalde) { g.fillStyle = G.partidos[G.partido_alcalde].color; g.beginPath(); g.arc(cx - g.measureText(`Alcalde: ${G.alcalde} (${G.partidos[G.partido_alcalde].nombre})`).width / 2 - 9, cy + rad + 14, 4.5, 0, 2 * Math.PI); g.fill();
+      g.fillStyle = TINTA; g.fillText(`Alcalde: ${G.alcalde} (${G.partidos[G.partido_alcalde].nombre})`, cx, cy + rad + 18); }
+    g.fillStyle = GRIS;
+    if (G.proxima != null) g.fillText(`Próximas elecciones: año ${Math.floor(G.proxima / 52)}`, cx, cy + rad + 32);
     const cuenta = {}; sillas.forEach(k => { cuenta[k] = (cuenta[k] || 0) + 1; });
     leyenda(el, ORD.filter(k => cuenta[k]).map(k => [`${G.partidos[k].nombre} · ${cuenta[k]}`, G.partidos[k].color, null]));
   }
