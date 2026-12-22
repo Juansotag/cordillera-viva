@@ -1348,12 +1348,12 @@ class Fase10:
                 for sd in self._sedes():
                     self._repartir_cursos(sd)
                 decision.append(f"descongestiona los cursos: hasta {cupo} alumnos por profesor")
-            sobra = M["tesoro"] - self._reserva_nomina() - 200
+        sobra = M["tesoro"] - self._reserva_nomina() - 200
         # subsidio de la plataforma: una parte de lo que sobra va a las familias más pobres
         if P["subsidio"] > 0 and sobra > 0 and deficit <= 0 and not decision:   # nada de subsidio con plata prestada
             pobres = sorted([h for h in self.hogares.values() if h.vivo and h.bienestar < 0.5], key=lambda h: h.bienestar)[:max(1, hog // 10)]
             if pobres:
-                monto = P["subsidio"] * sobra
+                monto = min(P["subsidio"] * sobra, len(pobres) * 3 * self.sueldo_ref)   # hasta 3 sueldos por familia
                 for h in pobres:
                     h.dinero += monto / len(pobres)
                     h.ingreso_sem += monto / len(pobres)
