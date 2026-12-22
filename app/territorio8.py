@@ -45,6 +45,9 @@ SPREAD_AFUERA = 0.02            # colocar la plata fuera del territorio rinde la
 DEPOSITO_MIN = 0.01             # por menos de 1 % al año (descontada la distancia), la gente guarda la plata en la casa
 MARGEN_PRESTAMISTA = 0.02       # margen mensual del prestamista sin competencia; baja con más prestamistas cerca
 COBRO_PRESTAMISTA = 0.003       # lo que le cuesta al prestamista cobrar (mensual)
+RESCATE_COLCHON = 1.25          # el rescate deja el capital apenas en 1,25 veces el mínimo de solvencia (no más)
+INTERVENCION_SEM = 104          # tras un rescate la caja queda intervenida dos años: crédito más caro y más corto
+VEDA_CAJA_SEM = 260             # si la Nación liquida la caja, no abre otra en cinco años
 CAJA_LOCAL = 0.4                # la caja del Estado debe prestar en la zona al menos el 40 % de sus depósitos
 ZONA_KM = 2.0                   # tamaño de las zonas donde se mide la demanda de crédito que nadie atiende
 
@@ -159,6 +162,8 @@ class Fase8:
                 if d > DIST_BANCO_KM:
                     continue
                 frac = 0.8 if self._caja_debe_prestar(b) else CUPO_FRAC        # la caja del Estado afloja si presta poco aquí
+                if self._intervenida(b):
+                    frac = 0.6 * CUPO_FRAC                                     # intervenida: presta a menos y menos plata
                 cupo = max(0.0, frac * gar - getattr(h, "deuda", 0.0))           # el banco no fía: solo con garantía
                 cap = min(cupo, self._disponible(b))
                 b["pedido"] = b.get("pedido", 0.0) + monto
@@ -185,7 +190,39 @@ class Fase8:
         return float(getattr(o, "tasa_presta", 0.0) or TASA_PRESTAMISTA)
 
     def _caja_debe_prestar(self, b):
-        return b["tipo"] == "estado" and b.get("L_ult", 0.0) < CAJA_LOCAL * b.get("D_ult", 0.0)
+        return b["tipo"] == "estado" and b.get("L_ult", 0.0) < CAJA_LOCAL * b.get("D_ult", 0.0) and not self._intervenida(b)
+
+    def _intervenida(self, b):
+        return b.get("intervenida_hasta", -1) > self.semana
+
+    def _rescatar_caja(self, b):
+        """La caja del Estado con el capital comido: la Nación la rescata una vez, con lo justo, y la interviene; si vuelve
+        a perder su capital mientras está intervenida, o es su tercer rescate en diez años, la liquida como a un banco
+        privado (los ahorradores recuperan lo que alcancen los activos) y no abre otra caja en cinco años."""
+        resc = [w for w in b.get("rescates", []) if w > self.semana - 10 * SEM]
+        if self._intervenida(b) or len(resc) >= 2:
+            f, D = self._liquidar(b, 0.7)
+            self.quiebras = getattr(self, "quiebras", 0) + 1
+            self._sumar8("quiebras", 1)
+            self.veda_caja = self.semana + VEDA_CAJA_SEM
+            perdido = (1 - f) * D
+            rec = f"recuperan el {math.floor(100 * f)} % (pierden ${_miles(perdido)})" if perdido >= 1 else "recuperan todo"
+            self._noticia("economia", f"La Nación no rescata otra vez a {b['nombre']} y la liquida: sus préstamos se venden "
+                                      f"y los ahorradores {rec}. No habrá caja del Estado en cinco años.",
+                          *self._xy(b["i"] * self.nx + b["j"]))
+            return
+        L = self._cartera(b)
+        K = self._capital(b, L)
+        meta = max(RESCATE_COLCHON * SOLVENCIA * L, 0.1 * CAPITAL_ESTADO)
+        monto = meta - K
+        b["R"] += monto
+        b["K_prev"] = self._capital(b)
+        b["rescates"] = resc + [self.semana]
+        b["intervenida_hasta"] = self.semana + INTERVENCION_SEM
+        b["rescatado_total"] = b.get("rescatado_total", 0.0) + monto
+        self._noticia("economia", f"La Nación rescata a {b['nombre']} con ${_miles(monto)}, lo justo para que siga abierta, "
+                                  f"y la interviene dos años: presta más caro y a menos gente. Si vuelve a perder su capital, "
+                                  f"la liquida.", *self._xy(b["i"] * self.nx + b["j"]))
 
     def _zona(self, h):
         i, j = divmod(h.casa, self.nx)
@@ -549,6 +586,8 @@ class Fase8:
         b["L_ult"], b["D_ult"] = L, D
         if self._caja_debe_prestar(b):
             i_l -= 0.03
+        if self._intervenida(b):
+            i_l += 0.03                                   # intervenida: cobra el riesgo y tres puntos más
         b["i_l"] = float(np.clip(i_l, costo_dinero + b["pd"] + 0.01, 0.6))
         # depósito: lo que rinde de verdad la plata del banco (sus préstamos menos la pérdida, y lo colocado afuera),
         # menos el costo de operar y el margen de competencia; un punto más si le falta liquidez. La gente no deposita
@@ -583,9 +622,7 @@ class Fase8:
                 b["K_prev"] = self._capital(b)
         if K < 0:
             if b["tipo"] == "estado":
-                b["R"] += -K + 0.5 * CAPITAL_ESTADO           # la Nación la recapitaliza
-                b["K_prev"] = self._capital(b)
-                self._noticia("economia", f"La Nación le pone plata a {b['nombre']}: las pérdidas se habían comido su capital.")
+                self._rescatar_caja(b)                        # rescate con lo justo, intervención y, si reincide, liquidación
             else:
                 self._quiebra(b)
         elif b["tipo"] == "privado" and b.get("anios_mal", 0) >= 3:
@@ -596,7 +633,7 @@ class Fase8:
         """La caja del Estado abre con el municipio; un banco privado abre en un pueblo si espera ganar sobre su capital
         más que afuera (12 % al año)."""
         M = self.municipio
-        if M and not any(b["tipo"] == "estado" for b in self.bancos):
+        if M and not any(b["tipo"] == "estado" for b in self.bancos if b["vivo"]) and getattr(self, "veda_caja", -1) <= self.semana:
             cab = next((a for a in self.asentamientos if a["id"] == M["cabecera"] and a["vivo"]), None)
             if cab:
                 self._abrir_banco(cab, "estado", None, CAPITAL_ESTADO)

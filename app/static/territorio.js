@@ -893,7 +893,10 @@ window.SERV_MAPA = SERV_MAPA;
       h = `<h2>${escT(f.nombre)}</h2><div class="sub">${escT(f.clase)}${f.pueblo ? ` en ${escT(f.pueblo)}` : ""}${f.abierto_semana != null ? ` · desde el ${fecha(f.abierto_semana).toLowerCase()}` : ""}</div>
         ${tabla([["Dueño", f.dueno ? enlace("hogar", f.dueno.id, f.dueno.nombre) : null], ["Depósitos", plata(f.depositos)], ["Préstamos", plata(f.prestamos_total)],
                  ["Reservas (encaje)", plata(f.reservas)], ["Colocado afuera", plata(f.afuera)], ["Capital", plata(f.capital)],
-                 ["Tasa de los préstamos", `${nf(f.tasa_prestamo, 1)} % al año`], ["Tasa de los ahorros", `${nf(f.tasa_deposito, 1)} % al año`]])}
+                 ["Tasa de los préstamos", `${nf(f.tasa_prestamo, 1)} % al año`], ["Tasa de los ahorros", `${nf(f.tasa_deposito, 1)} % al año`],
+                 ["Rescates de la Nación", f.rescates ? `${nf(f.rescates)} (${plata(f.rescatado_total)} en total)` : null],
+                 ["Intervenida hasta", f.intervenida_hasta != null ? fecha(f.intervenida_hasta).toLowerCase() : null]])}
+        ${f.intervenida_hasta != null ? `<p class="nota">Intervenida tras un rescate: presta tres puntos más caro y a menos gente. Si vuelve a perder su capital, la Nación la liquida.</p>` : ""}
         ${f.accionistas ? `<h3>Accionistas</h3><ul>${f.accionistas.map(r => `<li>${r.id != null ? enlace("hogar", r.id, r.nombre) : escT(r.nombre)}: ${nf(r.pct, 1)} %</li>`).join("")}</ul>` : ""}
         ${f.cajeros ? `<h3>Cajeros (${nf(f.cajeros.length)})</h3>${lista(f.cajeros, staff)}<p class="nota">Un cajero por cada 150 clientes (${nf(f.clientes || 0)} ahora). Los accionistas son familias prestamistas que compran las acciones de afuera y reciben los dividendos.</p>` : ""}
         <h3>Préstamos (${nf(f.prestamos.length)})</h3>${lista(f.prestamos, r => `<li>${r.id != null ? enlace("hogar", r.id, r.nombre) : escT(r.nombre)}: ${plata(r.deuda)}${r.tasa_mes != null ? ` al ${nf(r.tasa_mes, 2)} % mensual` : ""}${r.mora ? ` · ${r.mora} meses en mora` : ""}</li>`)}

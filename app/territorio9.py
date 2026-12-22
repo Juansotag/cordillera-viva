@@ -269,6 +269,8 @@ class Fase9:
                 "afuera": round(float(b.get("X", 0.0)), 1), "capital": round(self._capital(b, L, D), 1),
                 "tasa_prestamo": round(100 * b["i_l"], 1), "tasa_deposito": round(100 * b["i_d"], 1),
                 "prestamos": prestamos, "ahorradores": ahorradores,
+                "intervenida_hasta": b.get("intervenida_hasta") if b.get("intervenida_hasta", -1) > self.semana else None,
+                "rescates": len(b.get("rescates", [])), "rescatado_total": round(float(b.get("rescatado_total", 0.0)), 1),
                 "x": (b["j"] + 0.5) * self.dx / 1000, "y": (b["i"] + 0.5) * self.dx / 1000}
 
     def _ficha_obra(self, ref):
