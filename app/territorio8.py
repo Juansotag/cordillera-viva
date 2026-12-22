@@ -31,7 +31,7 @@ I_REF_MEDIA = 0.06              # tasa de referencia del banco central, anual
 ENCAJE = 0.15                   # fracción de los depósitos que se guarda en reserva
 SPREAD_EXT = 0.02               # lo que paga un banco de más al pedir prestado afuera (anual)
 MARGEN_BASE = 0.05              # margen de monopolio (anual); con n bancos: 0,05 / n^0,7
-COSTO_OPER = 0.02               # costo de operar, anual, sobre préstamos y depósitos
+COSTO_OPER = 0.01               # costo de operar, anual, sobre préstamos y depósitos
 COSTO_FIJO_MES = 3.0            # sueldos de la sucursal ($/mes), se le pagan a una familia del pueblo
 ROE_ENTRADA = 0.12              # rentabilidad anual que pide un inversionista para abrir un banco
 CAPITAL_MIN = 150.0
@@ -40,6 +40,12 @@ SOLVENCIA = 0.08                # capital mínimo frente a los préstamos para s
 TASA_PRESTAMISTA = 0.035        # mensual, sin bancos cerca
 DIST_BANCO_KM = 8.0             # más lejos de la sucursal no se va al banco
 DIST_PRESTAMISTA_KM = 5.0
+SPREAD_AFUERA = 0.02            # colocar la plata fuera del territorio rinde la referencia menos 2 puntos
+DEPOSITO_MIN = 0.01             # por menos de 1 % al año (descontada la distancia), la gente guarda la plata en la casa
+MARGEN_PRESTAMISTA = 0.02       # margen mensual del prestamista sin competencia; baja con más prestamistas cerca
+COBRO_PRESTAMISTA = 0.003       # lo que le cuesta al prestamista cobrar (mensual)
+CAJA_LOCAL = 0.4                # la caja del Estado debe prestar en la zona al menos el 40 % de sus depósitos
+ZONA_KM = 2.0                   # tamaño de las zonas donde se mide la demanda de crédito que nadie atiende
 
 
 class Fase8:
@@ -54,9 +60,18 @@ class Fase8:
             if e["id"] not in self.series:
                 self.catalogo.append(e)
                 self.series[e["id"]] = [0.0] * n
-        self.banca_v = 1
+        self.dem_credito = {}                             # zona -> [pedido, no atendido] (promedio móvil)
+        self.banca_v = 2
 
     def _migrar_fase8(self):
+        if getattr(self, "banca_v", 0) == 1:              # fase 8.2: series nuevas del mercado de capitales
+            n = len(self.series.get("semana", []))
+            for e in self._series_fase8():
+                if e["id"] not in self.series:
+                    self.catalogo.append(e)
+                    self.series[e["id"]] = [0.0] * n
+            self.dem_credito = {}
+            self.banca_v = 2
         if getattr(self, "banca_v", 0) < 1:
             self._init_fase8()
             for h in self.hogares.values():               # las deudas de antes eran con un prestamista de afuera
@@ -136,8 +151,12 @@ class Fase8:
                 d = self._dist_km(h, b["i"], b["j"])
                 if d > DIST_BANCO_KM:
                     continue
-                cupo = max(0.0, CUPO_FRAC * gar - getattr(h, "deuda", 0.0))      # el banco no fía: solo con garantía
+                frac = 0.8 if self._caja_debe_prestar(b) else CUPO_FRAC        # la caja del Estado afloja si presta poco aquí
+                cupo = max(0.0, frac * gar - getattr(h, "deuda", 0.0))           # el banco no fía: solo con garantía
                 cap = min(cupo, self._disponible(b))
+                b["pedido"] = b.get("pedido", 0.0) + monto
+                if cap < monto:
+                    b["negado"] = b.get("negado", 0.0) + max(0.0, min(monto, cupo) - cap)
                 if cap >= 0.5:
                     out.append((b["i_l"] / 12 + 0.002 * d, f"b{b['id']}", cap))
         for o in self.hogares.values():
@@ -147,7 +166,7 @@ class Fase8:
             if d > DIST_PRESTAMISTA_KM:
                 continue
             cupo = max(0.0, CUPO_FRAC * gar + CUPO_BASE - getattr(h, "deuda", 0.0))
-            cap = min(cupo, max(0.0, o.dinero - 350.0))
+            cap = min(cupo, max(0.0, o.dinero + getattr(o, "ahorro", 0.0) - 350.0))   # presta también de sus ahorros
             if cap >= 0.5:
                 out.append((self._tasa_prestamista(o), f"h{o.id}", cap))
         if ac and ac.startswith("x"):                    # deuda vieja con el prestamista de afuera (fase 6)
@@ -155,11 +174,19 @@ class Fase8:
         return sorted(out)
 
     def _tasa_prestamista(self, o):
-        """El prestamista cobra caro, pero menos si hay bancos cerca que le compitan."""
-        bs = [b for b in self.bancos if b["vivo"] and math.hypot(*(np.subtract(divmod(o.casa, self.nx), (b["i"], b["j"])))) * self.dx < DIST_BANCO_KM * 1000]
-        if not bs:
-            return TASA_PRESTAMISTA
-        return max(0.02, min(TASA_PRESTAMISTA, 2.0 * min(b["i_l"] for b in bs) / 12))
+        """La tasa que ofrece el prestamista (mensual): la fija cada mes en _prestamistas, según el mercado."""
+        return float(getattr(o, "tasa_presta", 0.0) or TASA_PRESTAMISTA)
+
+    def _caja_debe_prestar(self, b):
+        return b["tipo"] == "estado" and b.get("L_ult", 0.0) < CAJA_LOCAL * b.get("D_ult", 0.0)
+
+    def _zona(self, h):
+        i, j = divmod(h.casa, self.nx)
+        z = max(1, int(round(ZONA_KM * 1000 / self.dx)))
+        return (i // z, j // z)
+
+    def _tasa_afuera(self):
+        return max(0.005, getattr(self, "i_ref", I_REF_MEDIA) - SPREAD_AFUERA)
 
     def _prestar(self, h, monto, motivo=None, fiado=False):
         """El hogar usa primero sus ahorros; lo que falte se lo presta el mejor oferente (banco o prestamista)."""
@@ -173,6 +200,16 @@ class Fase8:
             monto -= saca
         if monto < 0.5 or getattr(h, "mora", 0) > 0 or getattr(self, "sin_credito", {}).get(h.id, -1) > self.semana:
             return 0.0
+        pedido = monto
+        dado = self._prestar_de(h, monto, motivo, fiado)
+        # la demanda de crédito que nadie atendió (dentro de lo que el hogar podría respaldar) presiona las tasas de su zona
+        alcanzable = min(pedido, max(0.0, CUPO_FRAC * self._garantia(h) + (CUPO_BASE if fiado else 0.0)))
+        d = getattr(self, "dem_credito", {}).setdefault(self._zona(h), [0.0, 0.0])
+        d[0] += pedido
+        d[1] += max(0.0, alcanzable - dado)
+        return dado
+
+    def _prestar_de(self, h, monto, motivo, fiado):
         for tasa, quien, cap in self._ofertas(h, monto, fiado):
             m = min(monto, cap)
             if m < 0.5:
@@ -183,6 +220,8 @@ class Fase8:
                 self._sumar8("prestado_bancos", m)
             elif quien.startswith("h"):
                 o = self.hogares[int(quien[1:])]
+                if o.dinero - 350.0 < m:                      # lo que no tiene en efectivo lo saca de su cuenta
+                    self._retirar(o, m - max(0.0, o.dinero - 350.0))
                 o.dinero -= m
                 self._sumar8("prestado_prestamistas", m)
             d0 = getattr(h, "deuda", 0.0)
@@ -277,6 +316,11 @@ class Fase8:
         """Una deuda que no se paga: la pierde el acreedor (al banco le baja el capital, porque sale de su cartera)."""
         if monto <= 0 or not quien:
             return
+        if quien.startswith("h"):
+            pp = getattr(self, "perd_prest", {})
+            pp[int(quien[1:])] = pp.get(int(quien[1:]), 0.0) + monto
+            self.perd_prest = pp
+            return
         if quien.startswith("b"):
             b = next((b for b in self.bancos if b["id"] == int(quien[1:])), None)
             if b is not None:
@@ -336,19 +380,57 @@ class Fase8:
             self._entrada_bancos()
 
     def _prestamistas(self):
-        """Prestan las familias con mucha plata (más de $600); dejan de prestar si les baja de $300."""
+        """El mercado del crédito informal. Cada mes cada familia con más de $600 (en efectivo y ahorros) calcula la
+        tasa que podría cobrar: su costo de oportunidad (lo que le pagaría el mejor banco cercano por esa plata), su
+        pérdida esperada, un margen que baja con la competencia (prestamistas y bancos a menos de 5 km) y sube con la
+        demanda que nadie atiende en su zona. Presta si esa tasa le deja más que depositar; deja de prestar si ya no."""
+        # demanda no atendida por zona (promedio móvil): tensión = no atendido / pedido
+        dem = getattr(self, "dem_credito", {})
+        self.tension = getattr(self, "tension", {})
+        for z, (ped, no) in list(dem.items()):
+            t0 = self.tension.get(z, 0.0)
+            self.tension[z] = 0.8 * t0 + 0.2 * (no / ped if ped > 0 else 0.0)
+        self.dem_credito = {}
+        # lo que tiene prestado cada prestamista (para su pérdida esperada)
+        cartera = {}
         for h in self.hogares.values():
-            if not h.vivo:
+            a = getattr(h, "acreedor", None)
+            if h.vivo and a and a.startswith("h") and h.deuda > 0:
+                cartera[int(a[1:])] = cartera.get(int(a[1:]), 0.0) + h.deuda
+        perd = getattr(self, "perd_prest", {})
+        self.pd_prest = getattr(self, "pd_prest", {})
+        prestan = [h for h in self.hogares.values() if h.vivo and getattr(h, "presta", False) and h.casa >= 0]
+        riq = [h.dinero + getattr(h, "ahorro", 0.0) for h in self.hogares.values() if h.vivo]
+        umbral = max(600.0, float(np.percentile(riq, 90))) if riq else 600.0     # prestan las familias del 10 % más rico
+        vivos_b = [b for b in self.bancos if b["vivo"]]
+        for h in self.hogares.values():
+            if not h.vivo or h.casa < 0:
                 continue
+            riqueza = h.dinero + getattr(h, "ahorro", 0.0)
+            if not getattr(h, "presta", False) and riqueza < umbral:
+                continue
+            hi, hj = divmod(h.casa, self.nx)
+            ops = [b["i_d"] - 0.003 * self._dist_km(h, b["i"], b["j"]) for b in vivos_b
+                   if self._dist_km(h, b["i"], b["j"]) <= DIST_BANCO_KM]
+            oport = max(ops) / 12 if ops else 0.0
+            L = cartera.get(h.id, 0.0)
+            pd = float(np.clip(0.9 * self.pd_prest.get(h.id, 0.02) + 0.1 * 12 * perd.pop(h.id, 0.0) / max(L, 100.0), 0.0, 0.4))
+            self.pd_prest[h.id] = pd
+            n_comp = sum(1 for o in prestan if o.id != h.id and self._dist_km(o, hi, hj) <= DIST_PRESTAMISTA_KM) + \
+                sum(1 for b in vivos_b if self._dist_km(h, b["i"], b["j"]) <= DIST_PRESTAMISTA_KM)
+            ten = self.tension.get(self._zona(h), 0.0)
+            margen = MARGEN_PRESTAMISTA / (n_comp + 1) ** 0.7 * (1 + 2 * ten)
+            tasa = float(np.clip((oport + pd / 12) / (1 - pd / 12) + margen + COBRO_PRESTAMISTA, 0.008, 0.06))
+            h.tasa_presta = tasa
             if getattr(h, "presta", False):
-                if h.dinero < 300:
+                if riqueza < 0.5 * umbral or tasa < oport + 0.002:
                     h.presta = False
-            elif h.dinero > 600 and h.casa >= 0:
+            elif riqueza > umbral and tasa > oport + 0.005:
                 h.presta = True
                 if "primer_prestamista" not in self.hitos:
                     self.hitos.add("primer_prestamista")
-                    self._noticia("economia", f"La familia {h.apellido} empieza a prestar plata a sus vecinos, a interés.",
-                                  *self._xy(h.casa))
+                    self._noticia("economia", f"La familia {h.apellido} empieza a prestar plata a sus vecinos, al "
+                                              f"{100 * tasa:.1f} % mensual.", *self._xy(h.casa))
 
     def _retirar(self, h, monto):
         b = self._banco(getattr(h, "banco", None))
@@ -375,10 +457,14 @@ class Fase8:
             if h.dinero < 0.5 * colchon and getattr(h, "ahorro", 0.0) > 0:
                 self._retirar(h, colchon - h.dinero)
                 continue
+            bh = self._banco(getattr(h, "banco", None))
+            if bh is not None and getattr(h, "ahorro", 0.0) > 0 and bh["i_d"] - 0.003 * self._dist_km(h, bh["i"], bh["j"]) < 0.5 * DEPOSITO_MIN:
+                self._retirar(h, 0.25 * h.ahorro)         # un banco que casi no paga va perdiendo los ahorros
             if not vivos or h.dinero < 2 * colchon:
                 continue
             ops = [(b["i_d"] - 0.003 * self._dist_km(h, b["i"], b["j"]), b) for b in vivos
                    if self._dist_km(h, b["i"], b["j"]) <= DIST_BANCO_KM]
+            ops = [o for o in ops if o[0] >= DEPOSITO_MIN]   # por menos, la plata se queda en la casa
             if not ops:
                 continue
             _, b = max(ops, key=lambda t: t[0])
@@ -399,7 +485,7 @@ class Fase8:
     def _mes_banco(self, b, n_bancos):
         L, D = self._cartera(b), self._depositos(b)
         # intereses de lo colocado y lo debido afuera, y de los depósitos
-        b["X"] *= 1 + self.i_ref / 12
+        b["X"] *= 1 + self._tasa_afuera() / 12         # colocar afuera rinde la referencia menos 3 puntos
         b["B"] *= 1 + (self.i_ref + SPREAD_EXT) / 12
         tag_d = b["i_d"] / 12
         for h in self.hogares.values():
@@ -437,22 +523,32 @@ class Fase8:
             if falta > 0:
                 b["B"] += falta
                 b["R"] += falta
-        # tasas: la de préstamo cubre el costo del dinero, la pérdida esperada y el margen; la de depósito sigue la liquidez
+        # tasas. Préstamo: el costo del dinero (lo que paga por los depósitos o lo que ganaría colocándolo afuera, lo
+        # mayor), la pérdida esperada, el margen de competencia, el costo de operar y la presión de la demanda que no
+        # alcanza a atender. La caja del Estado que presta poco en la zona baja su tasa (crédito de fomento).
         L = self._cartera(b)
         perd = b.pop("perdida_mes", 0.0)
         tasa_perd = 12 * perd / max(L, 500.0)          # con una cartera chica, una pérdida no dispara el riesgo
         b["pd"] = float(np.clip(0.95 * b.get("pd", 0.02) + 0.05 * tasa_perd, 0.0, 0.25))
+        ped, neg = b.pop("pedido", 0.0), b.pop("negado", 0.0)
+        b["tension"] = float(0.8 * b.get("tension", 0.0) + 0.2 * (neg / ped if ped > 0 else 0.0))
+        afuera = self._tasa_afuera()
+        costo_dinero = max(b["i_d"], afuera)
         margen = 0.03 if b["tipo"] == "estado" else MARGEN_BASE / max(1, n_bancos) ** 0.7
-        b["i_l"] = float(np.clip((self.i_ref + b["pd"]) / (1 - b["pd"]) + margen + COSTO_OPER, 0.06, 0.6))
-        # depósitos: la competencia empuja la tasa hacia la de referencia menos el costo de operar y un margen que baja
-        # con el número de bancos; la falta de liquidez la sube un poco más
-        meta = self.i_ref - COSTO_OPER - (0.0 if b["tipo"] == "estado" else MARGEN_BASE / max(1, n_bancos) ** 0.7)
-        if b["tipo"] == "estado":
-            meta = self.i_ref - COSTO_OPER - 0.02
+        i_l = (costo_dinero + b["pd"]) / (1 - b["pd"]) + margen + COSTO_OPER + 0.05 * b["tension"]
+        b["L_ult"], b["D_ult"] = L, D
+        if self._caja_debe_prestar(b):
+            i_l -= 0.03
+        b["i_l"] = float(np.clip(i_l, costo_dinero + b["pd"] + 0.01, 0.6))
+        # depósito: lo que rinde de verdad la plata del banco (sus préstamos menos la pérdida, y lo colocado afuera),
+        # menos el costo de operar y el margen de competencia; un punto más si le falta liquidez. La gente no deposita
+        # por debajo de 1 % al año, así que un banco que paga casi nada se queda sin ahorros
+        rinde = (L * (b["i_l"] - b["pd"]) + b["X"] * afuera) / max(L + b["X"], 1.0)
+        meta = rinde - COSTO_OPER - (0.01 if b["tipo"] == "estado" else 0.5 * MARGEN_BASE / max(1, n_bancos) ** 0.7)
         liq = (b["R"] + b["X"]) / max(D, 1.0)
         if liq < ENCAJE + 0.05:
             meta += 0.01
-        b["i_d"] = float(np.clip(0.7 * b["i_d"] + 0.3 * meta, 0.0, self.i_ref))
+        b["i_d"] = float(np.clip(0.7 * b["i_d"] + 0.3 * meta, 0.0, max(0.0, rinde)))
         # resultado del mes y del año
         K = self._capital(b)
         b["ganancia_anio"] = b.get("ganancia_anio", 0.0) + (K - b.get("K_prev", K))
@@ -507,7 +603,8 @@ class Fase8:
             # diferencia entre colocar afuera y pagar los depósitos, menos los sueldos y el costo de operar
             parte = 1.0 / (n + 1)
             margen = MARGEN_BASE / (n + 1) ** 0.7
-            pi = parte * (Lpot + Dpot) * margen - 12 * COSTO_FIJO_MES
+            pi = parte * (Lpot * margen + Dpot * min(margen, max(0.0, self._tasa_afuera() - DEPOSITO_MIN - COSTO_OPER))) \
+                - 12 * COSTO_FIJO_MES
             K = max(CAPITAL_MIN, SOLVENCIA * parte * (Lpot + Dpot))
             if pi / K > ROE_ENTRADA:
                 ricos = [h for h in hs if h.id not in duenos]
@@ -654,7 +751,10 @@ class Fase8:
                 s("multiplicador_teorico", "Multiplicador teórico", "×", g, "(1 + c) / (c + encaje), con c = efectivo / depósitos."),
                 s("capital_bancos", "Capital de los bancos", "$", g, "Activos menos pasivos de todos los bancos."),
                 s("mora_bancos", "Pérdida esperada de los bancos", "% anual", g, "Promedio de la pérdida por préstamos que no se pagan."),
-                s("quiebras", "Quiebras de bancos", "número", g, "Bancos que han quebrado desde el comienzo.")]
+                s("quiebras", "Quiebras de bancos", "número", g, "Bancos que han quebrado desde el comienzo."),
+                s("tasa_afuera", "Tasa de colocación afuera", "% anual", g, "Lo que gana un banco colocando su plata fuera del territorio (la referencia menos 3 puntos)."),
+                s("credito_no_atendido", "Crédito pedido que nadie atendió", "%", g, "Parte de lo que pidieron los hogares (dentro de lo que podían respaldar) que ningún banco ni prestamista prestó."),
+                s("prestamos_caja_pct", "Préstamos de la caja frente a sus depósitos", "%", g, "Cuánto presta la caja del Estado en la zona por cada 100 pesos de depósitos (debe llegar a 40).")]
 
     def _registrar_fase8(self, put):
         if getattr(self, "banca_v", 0) < 1 or "bancos" not in self.series:
@@ -677,14 +777,18 @@ class Fase8:
              "tasa_referencia": 100 * self.i_ref,
              "tasa_prestamo": 100 * (sum(b["i_l"] * Ls[b["id"]] for b in bs) / Lb if Lb > 0 else (np.mean([b["i_l"] for b in bs]) if bs else 0.0)),
              "tasa_deposito": 100 * (sum(b["i_d"] * Ds[b["id"]] for b in bs) / D if D > 0 else (np.mean([b["i_d"] for b in bs]) if bs else 0.0)),
-             "tasa_prestamistas": 1200 * (sum(h.tasa * h.deuda for h in inf) / sum(h.deuda for h in inf) if inf else 0.0),
+             "tasa_prestamistas": 1200 * (sum(h.tasa * h.deuda for h in inf) / sum(h.deuda for h in inf) if inf else
+                                         (float(np.mean([o.tasa_presta for o in vivos if getattr(o, "presta", False)])) if any(getattr(o, "presta", False) for o in vivos) else 0.0)),
              "efectivo": C, "depositos": D, "reservas": R, "prestamos_bancos": Lb,
              "prestamos_informales": sum(h.deuda for h in inf), "oferta_dinero": C + D, "base_monetaria": C + R,
              "multiplicador": (C + D) / max(C + R, 1e-6),
              "multiplicador_teorico": (1 + c) / (c + ENCAJE) if D > 0 else 1.0,
              "capital_bancos": sum(self._capital(b, Ls[b["id"]], Ds[b["id"]]) for b in bs),
              "mora_bancos": 100 * (np.mean([b.get("pd", 0) for b in bs]) if bs else 0.0),
-             "quiebras": getattr(self, "quiebras", 0)}
+             "quiebras": getattr(self, "quiebras", 0),
+             "tasa_afuera": 100 * self._tasa_afuera(),
+             "credito_no_atendido": 100 * (float(np.mean(list(getattr(self, "tension", {}).values()))) if getattr(self, "tension", {}) else 0.0),
+             "prestamos_caja_pct": next((100 * Ls[b["id"]] / max(Ds[b["id"]], 1.0) for b in bs if b["tipo"] == "estado"), 0.0)}
         self._f8 = F
         for k, v in F.items():
             put(k, v)

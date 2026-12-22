@@ -32,8 +32,8 @@ TROCHA_MIN_KM = 0.08            # más corta que esto, no vale la pena abrirla
 RIO_VADO_M = 8.0                # un cauce más angosto se cruza a pie (vado o palos); más ancho, en canoa o por puente
 CRUCE_MAX_M = 60.0              # una trocha cruza agua ancha (puente o pasarela) hasta este largo; más, va en canoa
 VADO_K = 3.0                    # costo extra por km de monte en celdas con quebradas que hay que vadear
-CANOA_K = 0.7                   # costo por km en canoa frente a 1 km de monte plano
-CANOA_EMBARQUE_KM = 1.0         # embarcar y desembarcar la carga equivale a este trayecto por el monte
+CANOA_K = 0.25                  # costo por km en canoa frente a 1 km de monte plano (× el flete del agua)
+CANOA_EMBARQUE_KM = 0.5         # embarcar o desembarcar la carga equivale a este trayecto por el monte
 
 AGUA_U, ROCA_U = 6, 7            # códigos de agua y roca en la capa de uso (los de territorio.py)
 # vía de acceso: el ferrocarril que llega a la estación desde afuera (la Nación lo tiende y lo mantiene)
@@ -265,7 +265,7 @@ class Fase5:
         k = 1 + M["pendiente_factor"] * pend_c + M["monte_factor"] * bos_c + VADO_K * np.minimum(1.0, 8 * vado_c) + 4 * roca_c
         # canoa: donde la celda gruesa es sobre todo agua ancha (lago, mar, río grande) la carga va en bote
         en_agua = ancha_c > 0.5
-        k = np.where(en_agua, CANOA_K, k)
+        k = np.where(en_agua, CANOA_K * getattr(self, "f_agua", 1.0), k)
         self._agua_c = en_agua.ravel()
         ny, nx = k.shape
         idx = np.arange(ny * nx).reshape(ny, nx)
@@ -657,15 +657,23 @@ class Fase5:
         canoa = 0.0
         agua_c = getattr(self, "_agua_c", None)
         at = getattr(self, "_arista_tramo", {})
+        red_agua = getattr(self, "_aristas_agua_set", set())
+        kg_agua = kg_tot = 0.0
         for (u, v), kg in flujo.items():
             d = at.get((u, v)) or at.get((v, u))
-            if d:
+            kg_tot += kg
+            if (u, v) in red_agua:                        # entre muelles o puertos: champán o vapor (fase 7)
+                canoa += kg / 1000
+                kg_agua += kg * 6                         # una arista de la red de agua es un tramo largo
+                kg_tot += kg * 5
+            elif d:
                 tid, km = d
                 e = suma.setdefault(tid, [0.0, 0.0])
                 e[0] += kg / 1000 * km
                 e[1] += km
             elif agua_c is not None and (agua_c[u] or agua_c[v]):
                 canoa += kg / 1000                        # va en canoa: no pide trocha
+                kg_agua += kg
             else:
                 monte[(u, v)] = kg / 1000
         if canoa > 1 and "primera_canoa" not in self.hitos:
@@ -675,6 +683,7 @@ class Fase5:
             self._noticia("caminos", "Los vecinos empiezan a pasar la carga en canoa: por el agua sale más barato que "
                                      "rodear por el monte.", *xy)
         self.carga_canoa_t = canoa
+        self.frac_agua = 0.8 * getattr(self, "frac_agua", 0.0) + 0.2 * (kg_agua / kg_tot if kg_tot > 0 else 0.0)
         for tid, t in self._abiertos().items():
             e = suma.get(tid)
             nuevo = (e[0] / t["largo_km"]) if e and t["largo_km"] > 0 else 0.0

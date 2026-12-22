@@ -107,7 +107,7 @@ class Hogar:
     __slots__ = ("id", "apellido", "miembros", "dinero", "despensa", "casa", "lotes", "reses", "mulas", "herr_sem",
                  "semilla", "fertil", "bienestar", "sem_mal", "llego", "mercado", "arriero", "ingreso_sem", "comida_ratio",
                  "padres", "hijos_hogares", "libre", "contratado", "historia", "fundador", "vivo", "serv", "minero",
-                 "carga_m", "carga_g", "espera_lote", "gallinas", "cerdos", "cerdo_sem", "deuda", "mora", "pescador", "ahorro", "banco", "acreedor", "tasa", "presta")
+                 "carga_m", "carga_g", "espera_lote", "gallinas", "cerdos", "cerdo_sem", "deuda", "mora", "pescador", "ahorro", "banco", "acreedor", "tasa", "presta", "tasa_presta", "boga")
 
     def __init__(self, id_, apellido, semana):
         self.id, self.apellido = id_, apellido
@@ -146,6 +146,8 @@ class Hogar:
         self.acreedor = None
         self.tasa = 0.0
         self.presta = False
+        self.tasa_presta = 0.0
+        self.boga = False
 
 
 class Partida(T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
@@ -980,6 +982,7 @@ class Partida(T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fas
             self._trafico_mes()
             self._mes_fase6()
             self._mes_fase8()
+            self._mes_fase7()
             self._estado_mes()
             self._plagas_mes()
             self._epidemias_mes()
@@ -1443,8 +1446,19 @@ class Partida(T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fas
         self.carga_anual = 0.98 * getattr(self, "carga_anual", 0.0) + carga
         # el transporte lo cobran los arrieros del territorio (si los hay)
         arr = [h for h in self.hogares.values() if h.vivo and h.arriero]
-        pool = self.pool_transporte
-        self.contador["transporte"] = self.contador.get("transporte", 0) + pool
+        pool_total = self.pool_transporte
+        self.contador["transporte"] = self.contador.get("transporte", 0) + pool_total
+        # la parte del flete que se hace por el agua es de los bogas (fase 7); el resto, de los arrieros
+        pool_agua = pool_total * getattr(self, "frac_agua", 0.0)
+        pool = pool_total - pool_agua
+        self.pool_agua_anio = 0.98 * getattr(self, "pool_agua_anio", 0.0) + pool_agua
+        bogas = [h for h in self.hogares.values() if h.vivo and getattr(h, "boga", False)]
+        if bogas and pool_agua > 0:
+            for h in bogas:
+                parte = pool_agua * 0.7 / len(bogas)
+                h.dinero += parte
+                h.ingreso_sem += parte
+            self.contador["ingreso_bogas"] = pool_agua * 0.7
         self.pool_arrieros_anio = 0.98 * self.pool_arrieros_anio + pool
         if arr and pool > 0:
             mulas = sum(h.mulas for h in arr) or 1

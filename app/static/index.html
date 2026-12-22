@@ -1241,33 +1241,36 @@ dialog .acciones { justify-content: flex-end; }
 
       <h2 id="g-eco-salidas">Infraestructura a fondo: salidas, puertos y navegación</h2>
       <h3>Qué hay más allá del borde</h3>
-      <p>El simulador deduce del mapa por dónde es más fácil salir al mundo. A cada salida posible le da un costo E: los km equivalentes del viaje desde el borde hasta el mercado de afuera, que se supone a unos 60 km.</p>
+      <p>El simulador deduce del mapa por dónde es más fácil salir al mundo. A cada salida posible le da un costo E: los km equivalentes del viaje desde el borde hasta el mercado de afuera, que se supone a unos 60 km. Por el agua el viaje es mucho más barato que por tierra, como fue en la historia (el flete por el Magdalena costaba una fracción del de la mula):</p>
       <table>
-        <tr><td>Mar que toca el borde</td><td>E = 60 · 0,12 = 7,2 (barco)</td></tr>
-        <tr><td>Río de 80 m o más que sale del mapa</td><td>E = 60 · 0,18 = 10,8 (vapor)</td></tr>
-        <tr><td>Río de 30 a 80 m que sale del mapa</td><td>E = 60 · 0,30 = 18 (champán)</td></tr>
+        <tr><td>Mar que toca el borde</td><td>E = 60 · 0,05 = 3 (barco)</td></tr>
+        <tr><td>Río de 80 m o más que sale del mapa</td><td>E = 60 · 0,07 = 4,2 (vapor)</td></tr>
+        <tr><td>Río de 30 a 80 m que sale del mapa</td><td>E = 60 · 0,12 = 7,2 (champán)</td></tr>
         <tr><td>Tierra del borde</td><td>E = 60 · 0,55 · (1 + 2 · pendiente) · (1 + 0,3 · altura relativa)</td></tr>
       </table>
-      <p>La pendiente es la media de una franja de 500 m alrededor del punto, y la altura relativa va de 0 en el punto más bajo del borde a 1 en el más alto. Un borde bajo y plano cuesta unos 36 km equivalentes; uno montañoso, unos 76. Por eso la mejor salida es un puerto si hay mar o un río navegable, o si no la tierra más baja y plana.</p>
+      <p>La pendiente es la media de una franja de 500 m alrededor del punto, y la altura relativa va de 0 en el punto más bajo del borde a 1 en el más alto. Un borde bajo y plano cuesta unos 36 km equivalentes y uno montañoso unos 76: salir por un río navegable es de 5 a 10 veces más barato que salir por tierra. Por eso la mejor salida es un puerto si hay mar o un río navegable, o si no la tierra más baja y plana.</p>
       <p>Con varias puertas, cada celda saca su carga por la que le salga más barata, sumando lo que cuesta de más (o de menos) el viaje de afuera de cada una frente a la primera:</p>
       <div class="ecuacion">costo a la puerta = mínimo sobre las puertas de (km equivalentes hasta ella + E<sub>puerta</sub> − E<sub>primera</sub>) · tarifa</div>
-      <p><b>Ejemplo.</b> Con una parada de mulas en un borde montañoso (E = 75) y un puerto fluvial nuevo (E = 18), sacar la carga por el puerto ahorra 57 km equivalentes, unos $0,17 por kg: todo el que quede a una distancia parecida de las dos se pasa al puerto.</p>
       <h3>Navegación: canoa, champán y vapor</h3>
       <table>
-        <tr><td>Canoa</td><td>Cualquier agua que no se vadea (ríos de 8 m o más, lagos, mar). 0,7 por km más 1 km por embarcar o desembarcar. No necesita obras.</td></tr>
-        <tr><td>Champán o lancha</td><td>Ríos de 30 m o más y lagos. 0,3 por km más medio km por cada muelle. Solo entre muelles o puertos.</td></tr>
-        <tr><td>Vapor</td><td>Ríos de 80 m o más y el mar. 0,12 por km más medio km por cada muelle. Solo entre muelles o puertos.</td></tr>
+        <tr><td>Canoa</td><td>Cualquier agua que no se vadea (ríos de 8 m o más, lagos, mar). 0,25 por km más medio km cada vez que se embarca o desembarca la carga. No necesita obras.</td></tr>
+        <tr><td>Champán o lancha</td><td>Ríos de 30 m o más y lagos. 0,10 por km más 300 m por cada muelle.</td></tr>
+        <tr><td>Vapor</td><td>Ríos de 80 m o más y el mar. 0,04 por km más 300 m por cada muelle.</td></tr>
       </table>
-      <p>En un recorrido por el agua manda el tramo más angosto: si la ruta pasa por un río de champán, todo el viaje es en champán.</p>
-      <h3>Salidas y muelles nuevos</h3>
-      <p>Las tres obras se deciden con la misma cuenta que las mejoras de caminos: lo que se ahorraría al año la carga que entra y sale del territorio, celda por celda, frente a lo que cuesta la obra.</p>
+      <p>Comparado con un camino de herradura en plano (0,35 por km), 5 km río abajo cuestan 1,75 por herradura, 2,25 en canoa, 1,1 en champán y 0,8 en vapor. En un recorrido por el agua manda el tramo más angosto. El costo del agua se multiplica además por el <b>factor del flete por el agua</b>, que sigue a los bogas (abajo).</p>
+      <h3>La red de agua</h3>
+      <p>Todos los muelles, embarcaderos y puertos que comparten agua navegable (champán o vapor) quedan unidos entre sí: entre cada par hay una conexión que cuesta el viaje por el agua más embarcar y desembarcar. Así la carga puede llegar al muelle más cercano y bajar por el río, de muelle en muelle, hasta el puerto que le salga más barato.</p>
+      <h3>Salidas, muelles y embarcaderos nuevos</h3>
+      <p>Todas las obras se deciden con la misma cuenta: lo que se ahorraría al año la carga que entra y sale del territorio, celda por celda, frente a lo que cuesta la obra.</p>
       <div class="ecuacion">ahorro al año = Σ carga de la celda · (costo actual a la puerta − costo con la obra)</div>
       <ul>
-        <li><b>Camino al borde (el municipio).</b> Cada dos años, como mucho, y con al menos 20 t al año de carga con el exterior, mira los puntos del borde a más de 3 km de las puertas que ya hay. Abre una parada de mulas nueva, con un camino de herradura hasta la red, si el ahorro de 6 años paga la obra: largo del camino · ($120 + 40 jornales) · 1,3 + $150 del edificio. Si no le alcanza, se endeuda.</li>
-        <li><b>Puerto exterior (la Nación).</b> Cada cinco años, como mucho, y con al menos 100 t al año de carga con el exterior, mira las orillas del agua navegable (champán o vapor) que llega hasta el borde. Su E es el de la salida por el agua más el viaje por el agua hasta ella. Construye el puerto, marítimo ($2.500) o fluvial ($1.500), con un camino de herradura hasta la red, si el ahorro de 10 años paga la obra.</li>
-        <li><b>Muelles (el municipio).</b> Cada año mira los cruces de agua en canoa por donde pasan 30 t al año o más. Si se puede ir de una orilla a la otra en champán o vapor, construye los dos muelles y pone a andar la embarcación ($400 en total) cuando el ahorro de 6 años los paga.</li>
+        <li><b>Camino al borde (el municipio).</b> Cada dos años, como mucho, con al menos 20 t al año de carga con el exterior: abre una parada de mulas nueva en un punto del borde a más de 3 km de las puertas que ya hay, con su camino de herradura hasta la red, si el ahorro de 6 años paga la obra.</li>
+        <li><b>Puerto exterior.</b> Cada año, con al menos 30 t al año de carga con el exterior, se miran las orillas del agua navegable que llega hasta el borde. La Nación construye el puerto, marítimo ($2.500) o fluvial ($1.500), con su camino hasta la red, si el ahorro de 10 años lo paga. Si no, el municipio puede hacer un puerto fluvial pequeño ($600 más el camino) si el ahorro de 6 años lo paga.</li>
+        <li><b>Muelles y embarcaderos.</b> Cada año se miran los cruces de agua en canoa por donde pasan 10 t al año o más, y las orillas de agua navegable con más carga cerca, que podrían mandar esa carga por el agua hasta un puerto. Si hay municipio y la obra se paga en 6 años, construye un muelle ($150 cada uno, más $100 de la embarcación). Si no, los vecinos arman un <b>embarcadero</b> en convite (80 jornales, 1,5 a la semana por cada familia a menos de 2 km) cuando les ahorra al menos $15 al año.</li>
       </ul>
-      <p>Cada puerta, puerto y muelle tiene su modelo en la vista 3D: la pesebrera y la fonda de la parada de mulas, la terminal con su marquesina y un bus, la estación con su andén y el tanque de agua, y los puertos y muelles con sus pilotes, bodegas y el barco, el vapor o el champán amarrado.</p>
+      <h3>Bogas y champaneros</h3>
+      <p>La parte del flete que se hace por el agua (según el recorrido de la carga) es de los bogas, como la de tierra es de los arrieros: el 70 % se reparte entre ellos. Hacen falta tantos bogas como toneladas por el agua al año / 50. Una familia junto al agua se vuelve boga si faltan, si lo que cobraría pasa de 1,5 veces lo que ganaría jornaleando 45 días y si puede comprar un champán ($30, prestado si hace falta). Si sobran, algunos lo dejan. El factor del flete por el agua sigue la misma regla que el de los arrieros: 1 + 0,4 · (0,5 · H − N) / (1,5 · H + N + 1), entre 0,7 y 1,4.</p>
+      <p>Cada puerta, puerto, muelle y embarcadero tiene su modelo en la vista 3D: la pesebrera y la fonda de la parada de mulas, la terminal con su marquesina y un bus, la estación con su andén y el tanque de agua, los puertos y muelles con sus pilotes, bodegas y el barco, el vapor o el champán amarrado, y el embarcadero de tablones de los vecinos.</p>
 
       <h2 id="g-eco-credito">Economía a fondo: el crédito</h2>
       <p>Las familias piden prestado para adelantar una inversión que no podrían pagar de contado, y también para comer cuando no hay plata. Antes de pedir, sacan de su cuenta de ahorros lo que tengan. El préstamo siempre se lo hace alguien: un <b>prestamista</b> del vecindario o un <b>banco</b> (ver «Economía a fondo: bancos, ahorro y tasas»). El hogar escoge al que le cobre menos, contando lo que le cuesta llegar; mientras debe, solo le presta su mismo acreedor.</p>
@@ -1296,39 +1299,45 @@ dialog .acciones { justify-content: flex-end; }
       <p>Con el crédito las inversiones llegan antes, pero los años malos dejan familias endeudadas, y los remates concentran la tierra en los que tienen plata. Las series del grupo Crédito muestran la deuda, los hogares atrasados, los intereses y los embargos.</p>
 
       <h2 id="g-eco-bancos">Economía a fondo: bancos, ahorro y tasas</h2>
-      <h3>Quién presta</h3>
+      <p>El crédito es un mercado: el que presta compara lo que gana prestando con lo que ganaría con esa plata en otra parte, y el que pide compara ofertas. Hay tres clases de prestamistas: las familias ricas del vecindario, la caja del Estado (tipo Caja Agraria), que abre con el municipio con $800 de la Nación y nunca quiebra, y los bancos privados, que entran y salen solos según su rentabilidad.</p>
+      <h3>Los prestamistas del vecindario</h3>
+      <p>Pueden prestar las familias del 10 % más rico del territorio (y con al menos $600 entre efectivo y ahorros). Prestan a los vecinos a menos de 5 km, de su efectivo y, si no les alcanza, de sus ahorros. Cada mes cada una calcula la tasa que cobraría:</p>
+      <div class="ecuacion">tasa mensual = (costo de oportunidad + pérdida esperada) / (1 − pérdida esperada) + margen + 0,3 % de cobrar</div>
       <ul>
-        <li><b>Prestamistas.</b> Las familias con más de $600 en efectivo prestan su propia plata a los vecinos a menos de 5 km, hasta lo que les sobre por encima de $350, y dejan de prestar si les baja de $300. Cuando llegan los bancos, los ricos depositan y los prestamistas van quedando solo para el fiado. Sin bancos cerca cobran 3,5 % al mes; con un banco a menos de 8 km, el doble de la tasa mensual del banco, con un mínimo de 2 %. Sus intereses se quedan en el territorio.</li>
-        <li><b>La caja del Estado</b> (tipo Caja Agraria) abre sucursal en la cabecera cuando nace el municipio, con $800 de capital de la Nación. Nunca quiebra: si pierde su capital, la Nación se lo repone.</li>
-        <li><b>Bancos privados.</b> Entran y salen solos según su rentabilidad (abajo).</li>
+        <li><b>Costo de oportunidad:</b> lo que le pagaría el mejor banco a menos de 8 km por esa plata (cero si no hay bancos).</li>
+        <li><b>Pérdida esperada:</b> el promedio móvil de lo que ha perdido por préstamos que no le pagaron, frente a lo que tiene prestado.</li>
+        <li><b>Margen:</b> 2 % al mes dividido por (competidores + 1)<sup>0,7</sup>, contando los otros prestamistas y los bancos a menos de 5 km, y multiplicado por (1 + 2 · tensión). La <b>tensión</b> de su zona (cuadros de 2 km) es la parte del crédito pedido que nadie atendió el último tiempo, dentro de lo que los hogares podían respaldar: si sobra demanda, la tasa sube; si sobran prestamistas, baja.</li>
       </ul>
+      <p>La tasa queda entre 0,8 y 6 % al mes. Presta mientras esa tasa le deje al menos medio punto al mes más que depositar, y deja de prestar si ya no le conviene o si su riqueza baja a la mitad del umbral. <b>Ejemplo:</b> sin bancos, sin pérdidas, sin competidores y sin demanda pendiente cobra 2,3 % al mes; con dos competidores, 1,2 %; con un banco a menos de 5 km que paga 1,8 % al año por los depósitos, unos 1,7 %.</p>
       <h3>Ahorrar</h3>
-      <p>Cada familia guarda en efectivo lo del gasto y lo de las decisiones del año, un colchón de 12 pesos por persona y al menos $250. Cuando tiene más del doble del colchón, deposita lo que pase de 1,5 colchones en el banco a menos de 8 km que mejor le pague (descontando lo que le cuesta llegar). Si el efectivo le baja de medio colchón, saca de su cuenta. Los depósitos ganan la tasa de depósito de su banco cada mes.</p>
+      <p>Cada familia guarda en efectivo un colchón de 12 pesos por persona (al menos $250). Cuando tiene más del doble, deposita lo que pase de 1,5 colchones en el banco a menos de 8 km que mejor le pague, descontando 0,3 puntos por km de distancia, pero <b>solo si ese banco paga al menos 1 % al año</b>: por menos, guarda la plata en la casa. Si su banco baja de 0,5 %, cada mes saca la cuarta parte de lo que tiene ahí. Los depósitos ganan la tasa de su banco cada mes.</p>
       <h3>Las cuentas de un banco</h3>
       <div class="ecuacion">reservas + préstamos + colocado afuera = depósitos + deuda afuera + capital</div>
-      <p>El capital no se anota aparte: es lo que sobra de la identidad (activos menos pasivos). Así, los intereses que cobra, los que paga, los sueldos y las pérdidas por préstamos que no se pagan lo mueven solos. Cada mes:</p>
+      <p>El capital es lo que sobra de la identidad, así que los intereses, los costos y las pérdidas lo mueven solos. Cada mes:</p>
       <ul>
-        <li>Lo colocado afuera gana la tasa de referencia, y lo que debe afuera paga esa tasa más 2 puntos.</li>
-        <li>Paga $3 de sueldos más un 2 % al año sobre sus préstamos y depósitos, a una familia del pueblo que trabaja en la sucursal.</li>
-        <li><b>Encaje.</b> Debe guardar en reservas al menos el 15 % de sus depósitos. Lo que pase del encaje más un 5 % paga primero su deuda afuera y después se coloca afuera; si le falta, saca de lo colocado o pide prestado afuera.</li>
+        <li><b>Colocar afuera rinde poco:</b> la referencia menos 2 puntos (unos 4 % al año). Pedir prestado afuera cuesta la referencia más 2 puntos.</li>
+        <li>Paga $3 de sueldos más un 1 % al año sobre sus préstamos y depósitos, a una familia del pueblo.</li>
+        <li><b>Encaje:</b> guarda en reservas al menos el 15 % de sus depósitos; lo que pase del encaje más un 5 % paga su deuda afuera y después se coloca afuera.</li>
         <li>Solo presta si su capital es al menos el 8 % de sus préstamos, y puede pedir afuera hasta dos veces su capital.</li>
       </ul>
       <h3>Reserva fraccional y multiplicador</h3>
-      <p>Cuando un banco presta, la plata llega a la familia que pidió; ella la gasta, el vecino que la recibe la deposita y el banco la vuelve a prestar, guardando solo el encaje. Esa cadena no se programa aparte: sale sola. Con c la proporción entre el efectivo de la gente y sus depósitos, la teoría dice que el dinero (efectivo más depósitos) es un múltiplo de la base monetaria (efectivo más reservas):</p>
+      <p>Cuando un banco presta, la plata llega a quien pidió; él la gasta, el que la recibe la deposita y el banco la vuelve a prestar, guardando solo el encaje. La teoría dice que el dinero (efectivo más depósitos) es un múltiplo de la base (efectivo más reservas), con c la proporción entre efectivo y depósitos:</p>
       <div class="ecuacion">multiplicador = (1 + c) / (c + encaje)</div>
-      <p>Con c = 0,1 y un encaje de 0,15, el multiplicador es 1,1 / 0,25 = 4,4. Las series «Multiplicador del dinero» y «Multiplicador teórico» comparan lo que da el modelo con la fórmula; el del modelo suele quedar algo por debajo, porque los bancos guardan un 5 % de más y colocan afuera lo que no prestan.</p>
-      <h3>Las tasas</h3>
-      <p>La <b>tasa de referencia</b> del banco central vuelve despacio a 6 % al año, con choques: cada mes, tasa = 6 % + 0,97 · (tasa − 6 %) + choque, entre 2 y 15 %. Cada banco fija su tasa de préstamo así:</p>
-      <div class="ecuacion">tasa de préstamo = (referencia + pérdida esperada) / (1 − pérdida esperada) + margen + 2 % de costo de operar</div>
-      <p>La pérdida esperada es el promedio móvil de lo que el banco ha perdido por préstamos que no se pagan, como fracción de su cartera (con una cartera de al menos $500 en la cuenta, para que una pérdida suelta no la dispare). El margen baja con la competencia: 5 % / n<sup>0,7</sup> con n bancos en el territorio (3 % fijo en la caja del Estado). <b>Ejemplo:</b> con la referencia en 6 %, una pérdida esperada de 3 % y dos bancos, el margen es 3,1 % y la tasa de préstamo, 0,09 / 0,97 + 0,031 + 0,02 ≈ 14,4 % al año.</p>
-      <p>La <b>tasa de depósito</b> se mueve cada mes un 30 % hacia una meta: la referencia menos el costo de operar y menos el mismo margen de competencia (un punto más si al banco le falta liquidez). Con un solo banco queda cerca de cero; con varios, los bancos compiten por los ahorros y la suben.</p>
+      <p>Las series «Multiplicador del dinero» y «Multiplicador teórico» comparan el modelo con la fórmula. Como la gente guarda en la casa cuando los bancos pagan poco, c puede ser grande y el multiplicador quedar cerca de 1.</p>
+      <h3>Las tasas de un banco</h3>
+      <p>La <b>tasa de referencia</b> del banco central vuelve despacio a 6 % al año, con choques (entre 2 y 15 %). La <b>tasa de préstamo</b> de cada banco es:</p>
+      <div class="ecuacion">tasa de préstamo = (costo del dinero + pérdida esperada) / (1 − pérdida esperada) + margen + 1 % de operar + 5 % · tensión</div>
+      <ul>
+        <li><b>Costo del dinero:</b> lo mayor entre lo que paga por los depósitos y lo que ganaría colocando afuera.</li>
+        <li><b>Margen:</b> 5 % / n<sup>0,7</sup> con n bancos en el territorio (3 % en la caja del Estado).</li>
+        <li><b>Tensión:</b> la parte de los préstamos que le pidieron y no pudo dar por falta de plata.</li>
+        <li><b>Crédito de fomento:</b> la caja del Estado debe prestar en la zona al menos el 40 % de sus depósitos. Mientras no llegue, baja su tasa 3 puntos y presta hasta el 80 % de la garantía (en vez del 60 %).</li>
+      </ul>
+      <p>La <b>tasa de depósito</b> se mueve cada mes un 30 % hacia lo que rinde de verdad la plata del banco (sus préstamos menos la pérdida esperada, y lo colocado afuera), menos el 1 % de operar y menos medio margen de competencia (1 % en la caja); un punto más si le falta liquidez. Un banco que casi no presta y paga menos de 1 % se queda sin ahorros, y con varios bancos compitiendo la tasa sube.</p>
       <h3>Entrar, salir y quebrar</h3>
-      <p>Cada año, en los pueblos más grandes desde corregimiento, con al menos 30 familias a menos de 8 km y menos de una sucursal por cada 400 habitantes de la zona, un inversionista calcula lo que ganaría un banco nuevo:</p>
-      <div class="ecuacion">ganancia esperada = (préstamos posibles + depósitos posibles) / (n + 1) · 5 % / (n + 1)<sup>0,7</sup> − $36 de sueldos al año</div>
-      <div class="ecuacion">capital necesario = máximo($150; 8 % de su parte del mercado)</div>
-      <p>Abre si la ganancia esperada sobre el capital pasa del 12 % al año, lo que pide un inversionista para no dejar su plata afuera. El dueño es la familia más rica de la zona que no tenga ya un banco, si le alcanza; si no, el capital viene de afuera. Si el capital pasa de 1,5 veces el inicial, el excedente se le paga al dueño cada año como dividendo.</p>
-      <p>Un banco privado que pierde plata tres años seguidos <b>cierra</b>: devuelve los ahorros y vende sus préstamos al 90 % a otro banco. Uno cuyo capital se vuelve negativo <b>quiebra</b>: sus préstamos se venden al 70 % a otro banco (o a un liquidador de afuera, y los deudores le siguen debiendo), se le paga primero a quien le prestó afuera y los ahorradores se reparten lo que quede; lo que no alcanza, lo pierden. No hay corridas bancarias: los bancos quiebran solo por pérdidas.</p>
-      <p>En la vista 3D cada banco funciona en una casa del casco junto a la plaza: un edificio de dos pisos con columnas y su letrero (verde en la caja del Estado). Las series del grupo Banca muestran las tasas, el dinero, los depósitos, las reservas, los préstamos de bancos y prestamistas, el capital, la pérdida esperada, el multiplicador y las quiebras; el tablero tiene paneles de dinero y crédito, tasas, multiplicador y bancos.</p>
+      <p>Cada año, en los pueblos más grandes desde corregimiento, con al menos 30 familias a menos de 8 km y menos de una sucursal por cada 400 habitantes de la zona, un inversionista calcula lo que ganaría un banco nuevo con su parte del mercado (1 / (n + 1)): el margen sobre los préstamos posibles, más lo que dejarían los depósitos (lo colocado afuera menos lo que hay que pagarles y operar), menos $36 de sueldos al año. Abre si eso pasa del 12 % de su capital (al menos $150, o el 8 % de su parte del mercado). El dueño es la familia más rica de la zona que no tenga ya un banco, o un inversionista de afuera; el capital que pase de 1,5 veces el inicial se le paga cada año como dividendo.</p>
+      <p>Un banco privado que pierde plata tres años seguidos <b>cierra</b>: devuelve los ahorros y vende sus préstamos al 90 %. Uno cuyo capital se vuelve negativo <b>quiebra</b>: sus préstamos se venden al 70 % (a otro banco o a un liquidador de afuera, y los deudores siguen debiendo), se le paga primero a quien le prestó afuera y los ahorradores se reparten lo que quede. No hay corridas bancarias.</p>
+      <p>En la vista 3D cada banco funciona en una casa del casco junto a la plaza, con columnas y su letrero (verde en la caja del Estado). Las series del grupo Banca muestran las tasas (de referencia, de colocación afuera, de préstamo, de depósito y de los prestamistas), el dinero, los depósitos, las reservas, los préstamos, el capital, la pérdida esperada, el crédito que nadie atendió, lo que presta la caja frente a sus depósitos, el multiplicador y las quiebras.</p>
 
       <h2 id="g-pob-mineria">Minería</h2>
       <h3>Los yacimientos</h3>
@@ -1405,6 +1414,7 @@ dialog .acciones { justify-content: flex-end; }
       <h3>Lo que el modelo simplifica</h3>
       <ul>
         <li>El banco central y su tasa vienen de afuera, y no hay seguro de depósitos: en una quiebra los ahorradores pierden lo que no alcanza a cubrirse.</li>
+        <li>Los ahorradores solo pueden depositar en bancos: no hay cooperativas ni natilleras que reciban ahorros.</li>
         <li>Lo que está más allá del borde se resume en un costo E por salida; no se simula qué pasa afuera.</li>
         <li>El municipio proyecta el tráfico de los caminos que ya existen; el camino de fomento lo decide con el atractivo de la tierra, no con un cálculo de cuánta gente llegaría.</li>
         <li>Un solo flete para todos los caminos y productos: no hay camiones distintos de las mulas.</li>
@@ -6438,6 +6448,11 @@ function geometriaCasas() {
         return;
       }
       case "muelle": {                                           // muelle pequeño con su bodega y un champán o una lancha
+        if (o.chico) {                                           // embarcadero de los vecinos: tablones y un champán
+          muelleDe(M, 7, 2.2, 0.8);
+          barco(M, 5, 2.8, 9, 2.0, "champan");
+          return;
+        }
         muelleDe(M, 12, 3, 1.0);
         caja(M, TABLA, -7, -2, -3, 1, -0.4, 2.6); techo(M, ZINC_OX, -7, -2, -3, 1, 2.6, 0.9, 0.3);
         barco(M, 9, 3.6, o.clase >= 3 ? 12 : 11, o.clase >= 3 ? 3.6 : 2.4, o.clase >= 3 ? "vapor" : "champan");

@@ -98,7 +98,8 @@
     const kpis = terr
       ? [["poblacion", "Población", "personas"], ["hambre_pct", "Hogares con hambre", "%"], ["ingreso_pc", "Ingreso por persona", "$/año"],
          ["gini", "Desigualdad (Gini)", "0-1"], ["pae", "Pérdida anual esperada", "$"], ["km_caminos", "Km de caminos", "km"],
-         ["depositos", "Depósitos en los bancos", "$"], ["tasa_prestamo", "Tasa de los préstamos", "% anual"]]
+         ["depositos", "Depósitos en los bancos", "$"], ["tasa_prestamo", "Tasa de los préstamos", "% anual"],
+         ["carga_agua_pct", "Carga por el agua", "%"], ["tasa_prestamistas", "Tasa de los prestamistas", "% anual"]]
       : [["poblacion", "Población", "personas"], ["hogares", "Hogares", ""], ["hambre_pct", "Hogares con hambre", "%"],
          ["ingreso_pc", "Ingreso por persona", "$/semana"], ["ha_cultivo", "Cultivos", "ha"], ["reses", "Reses", "cabezas"]];
     const paneles = [
@@ -167,7 +168,7 @@
       lineas(cv("dinero"), [["efectivo", "Efectivo", CAT[0]], ["depositos", "Depósitos", CAT[2]], ["prestamos_bancos", "Préstamos de los bancos", CAT[1]],
                             ["prestamos_informales", "Préstamos de los prestamistas", CAT[3]], ["deuda_hogares", "Deuda total de los hogares", CAT[7]]]
         .map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "$" })), { ley: ley("dinero") });
-      lineas(cv("tasas"), [["tasa_referencia", "Referencia (banco central)", GRIS], ["tasa_prestamo", "Préstamos bancarios", CAT[1]],
+      lineas(cv("tasas"), [["tasa_referencia", "Referencia (banco central)", GRIS], ["tasa_afuera", "Colocación afuera", CAT[5]], ["tasa_prestamo", "Préstamos bancarios", CAT[1]],
                            ["tasa_deposito", "Depósitos", CAT[2]], ["tasa_prestamistas", "Prestamistas", CAT[3]]]
         .map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "% anual" })), { ley: ley("tasas") });
       lineas(cv("multiplicador"), [{ nombre: "Del modelo", ...serie("multiplicador"), color: CAT[0], u: "×" },
@@ -179,9 +180,10 @@
     else vacio(cv("bancos"), "No hay bancos abiertos");
     const sl = F.salidas || [];
     barrasH(cv("salidas"), sl.map(x => ({ nombre: x.nombre, valor: x.carga_t })), "t/año");
-    lineas(cv("oficios"), [["mineros", "Mineros", CAT[3]], ["pescadores", "Pescadores", CAT[0]], ["arrieros", "Arrieros", CAT[1]], ["prestamistas", "Prestamistas", CAT[6]]]
+    lineas(cv("oficios"), [["mineros", "Mineros", CAT[3]], ["pescadores", "Pescadores", CAT[0]], ["arrieros", "Arrieros", CAT[1]], ["bogas", "Bogas", CAT[2]], ["prestamistas", "Prestamistas", CAT[6]]]
       .map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "hogares" })), { ley: ley("oficios") });
     lineas(cv("fletes"), [{ nombre: "Factor del flete (× referencia)", ...serie("factor_flete"), color: CAT[1], u: "×" },
+                          { nombre: "Factor del flete por el agua", ...serie("factor_flete_agua"), color: CAT[2], u: "×" },
                           { nombre: "Costo medio a la puerta ($/kg × 100)", t: serie("costo_puerta_medio").t, v: serie("costo_puerta_medio").v.map(v => 100 * v), color: CAT[0], u: "¢/kg" }], { ley: ley("fletes") });
   }
   function vacio(cv, txt) { const { g, W, H } = lienzo(cv); g.fillStyle = GRIS; g.textAlign = "center"; g.fillText(txt, W / 2, H / 2); }

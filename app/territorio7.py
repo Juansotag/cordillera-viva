@@ -22,15 +22,20 @@ import numpy as np
 from territorio2 import FACTOR_CAMINO, COSTO_KM, SEM, _miles
 
 DIST_EXT_KM = 60.0              # distancia típica de cada salida al mercado de afuera
-F_MAR, F_VAPOR, F_CHAMPAN = 0.12, 0.18, 0.30     # costo por km del viaje de afuera según el medio
+F_MAR, F_VAPOR, F_CHAMPAN = 0.05, 0.07, 0.12     # costo por km del viaje de afuera según el medio
 F_TIERRA = 0.55                 # por tierra (camino de herradura), × (1 + 2 · pendiente del borde) × (1 + 0,3 · altura relativa)
 ANCHO_CHAMPAN, ANCHO_VAPOR = 30.0, 80.0          # ancho de río mínimo para champán y para vapor [m]
-NAV_K = {1: 0.7, 2: 0.30, 3: 0.12}               # costo por km en el agua: canoa, champán, vapor (frente a 1 km de monte)
+NAV_K = {1: 0.25, 2: 0.10, 3: 0.04}              # costo por km en el agua: canoa, champán, vapor (frente a 1 km de monte)
 NAV_NOMBRE = {1: "canoa", 2: "champán", 3: "vapor"}
-EMBARQUE_MUELLE = 0.5           # embarcar o desembarcar en un muelle equivale a medio km por el monte
+EMBARQUE_MUELLE = 0.3           # embarcar o desembarcar en un muelle equivale a 300 m por el monte
 ALCANCE0, ALCANCE_ANIO, ALCANCE_KMRED, ALCANCE_MAX = 6.0, 1.2, 0.5, 80.0    # km equivalentes
 PAGO_MUNI_ANIOS, PAGO_NACION_ANIOS = 6.0, 10.0
 COSTO_PUERTO = {"puerto_mar": 2500.0, "puerto_rio": 1500.0}
+COSTO_PUERTO_MUNI = 600.0       # un puerto fluvial pequeño que puede hacer el municipio
+CARGA_PUERTO_T = 30.0           # la Nación estudia un puerto si el territorio mueve al menos esto con el exterior
+JORNALES_EMBARCADERO = 80.0     # un embarcadero de los vecinos (convite)
+COSTO_CHAMPAN = 30.0            # lo que cuesta la canoa grande o el champán de un boga
+T_BOGA_ANIO = 50.0              # toneladas al año que mueve un boga
 COSTO_MUELLE = 150.0            # cada muelle (y una lancha o champán por par)
 COSTO_PARADA = 150.0
 TIPOS_PUERTA = {"parada": "Parada de mulas", "terminal": "Terminal terrestre", "estacion": "Estación",
@@ -60,13 +65,36 @@ class Fase7:
         self._preparar_navegacion()
         self._salidas_candidatas()
         self.muelles = getattr(self, "muelles", [])
+        self.nodos_agua = getattr(self, "nodos_agua", [])
         self.salidas_hist = getattr(self, "salidas_hist", [])
         self._pares_canoa = {}
         self._carga_puerta = {}
+        self.f_agua = 1.0
         self._series_fase7_alta()
-        self.salidas_v = 1
+        self.salidas_v = 2
 
     def _migrar_fase7(self):
+        if getattr(self, "salidas_v", 0) == 1:
+            # fase 7.2: el agua es más barata, los muelles forman una red y los puertos son nodos de esa red
+            self._salidas_candidatas()
+            for p in self.puertas:
+                if str(p.get("tipo", "")).startswith("puerto"):
+                    p["E"] = self._E_de_punto(p["i"], p["j"], p["tipo"])
+            self.nodos_agua = []
+            for m in getattr(self, "muelles", []):
+                for c, sit in zip((m["a"], m["b"]), m.get("sitios", [None, None])):
+                    w = self._agua_junto(c)
+                    if w is not None:
+                        self.nodos_agua.append({"id": len(self.nodos_agua), "tipo": "muelle", "celda": int(c), "agua": int(w),
+                                                "sitio": list(sit) if sit else None, "clase": int(self.nav_c.flat[w]),
+                                                "quien": "municipio", "estado": "abierto", "semana": m.get("semana", 0)})
+            self.muelles = []
+            self.f_agua = 1.0
+            self._series_fase7_alta()
+            self.salidas_v = 2
+            self._red_agua()
+            self._recalcular_transporte()
+            return
         if getattr(self, "salidas_v", 0) >= 1:
             return
         self._init_fase7()
@@ -256,11 +284,59 @@ class Fase7:
 
     # ------------------------------------------------------------------ costos de las salidas
     def _aristas_extra(self):
-        """Aristas del grafo de transporte que no son monte ni camino: los pares de muelles (champán o vapor)."""
-        out = []
-        for m in getattr(self, "muelles", []):
-            out.append((int(m["a"]), int(m["b"]), float(m["costo"])))
+        """Aristas del grafo de transporte que no son monte ni camino: la red de agua entre muelles, embarcaderos y
+        puertos (champán o vapor)."""
+        if getattr(self, "_aristas_agua", None) is None:
+            self._red_agua()
+        return self._aristas_agua
+
+    def _agua_junto(self, c):
+        """Celda gruesa de agua navegable (champán o vapor) junto a la celda c, la de mejor clase; o None."""
+        ci, cj = divmod(int(c), self.nxc)
+        best = None
+        for r in (1, 2):
+            for di in range(-r, r + 1):
+                for dj in range(-r, r + 1):
+                    x, y = ci + di, cj + dj
+                    if 0 <= x < self.nyc and 0 <= y < self.nxc and self.nav_c[x, y] >= 2:
+                        if best is None or self.nav_c[x, y] > self.nav_c.flat[best]:
+                            best = x * self.nxc + y
+            if best is not None:
+                return best
+        return None
+
+    def _nodos_red(self):
+        """Los nodos de la red de agua: muelles y embarcaderos abiertos y los puertos (puertas por el agua)."""
+        out = [n for n in getattr(self, "nodos_agua", []) if n.get("estado") == "abierto"]
+        for q, p in enumerate(self.puertas):
+            if str(p.get("tipo", "")).startswith("puerto"):
+                c = (p["i"] // self.fc) * self.nxc + p["j"] // self.fc
+                w = self._agua_junto(c)
+                if w is not None:
+                    out.append({"tipo": "puerto", "celda": int(c), "agua": int(w), "puerta": q})
         return out
+
+    def _red_agua(self):
+        """Une todos los nodos que comparten agua navegable: cada par queda con una arista que cuesta el viaje por el
+        agua (el tramo más angosto manda), más embarcar y desembarcar."""
+        lado = self.fc * self.dx / 1000
+        nodos = self._nodos_red()
+        aristas, pares = [], set()
+        f = getattr(self, "f_agua", 1.0)
+        for k, a in enumerate(nodos):
+            if k == len(nodos) - 1:
+                break
+            Dw, _, _ = self._dijkstra_agua([a["agua"]], 2)
+            for b in nodos[k + 1:]:
+                if b["celda"] == a["celda"] or not np.isfinite(Dw[b["agua"]]):
+                    continue
+                w = float(Dw[b["agua"]]) * f + 2 * EMBARQUE_MUELLE + lado
+                aristas.append((a["celda"], b["celda"], w))
+                pares.add((a["celda"], b["celda"]))
+                pares.add((b["celda"], a["celda"]))
+        self._aristas_agua = aristas
+        self._aristas_agua_set = pares
+        return aristas
 
     def _red_cercana(self, x_km, y_km):
         geo = self._geo_red()
@@ -304,7 +380,7 @@ class Fase7:
             return
         self._salida_por_tierra()
         self._puerto_exterior()
-        self._muelles_nuevos()
+        self._nodos_nuevos()
 
     def _pagar_obra_muni(self, costo):
         """El municipio paga una obra; si no le alcanza, se endeuda (fase 6/8). Devuelve False si no puede."""
@@ -395,10 +471,10 @@ class Fase7:
     def _puerto_exterior(self):
         """La Nación construye un puerto marítimo o fluvial donde el agua navegable sale del mapa, si la carga se
         ahorraría con él su costo en 10 años."""
-        if self.semana - getattr(self, "puerto_sem", -10 ** 6) < 5 * SEM:
+        if self.semana - getattr(self, "puerto_sem", -10 ** 6) < SEM - 4:
             return
         cg = getattr(self, "_cg", None)
-        if cg is None or cg.sum() < 100000:
+        if cg is None or cg.sum() < CARGA_PUERTO_T * 1000:
             return
         aguas = [c for c in self.salidas_cand if c["tipo"] != "tierra"]
         if not aguas:
@@ -442,73 +518,194 @@ class Fase7:
             Ec = E_de(c)
             tipo = "puerto_mar" if self.mar[max(0, o[0] - 3):o[0] + 4, max(0, o[1] - 3):o[1] + 4].any() else "puerto_rio"
             ah, L = self._ahorro_salida(o[0], o[1], Ec - E0)
-            costo = COSTO_PUERTO[tipo] + L * (COSTO_KM[2] + 40 * self.salario) * 1.3
+            camino = L * (COSTO_KM[2] + 40 * self.salario) * 1.3
+            costo = COSTO_PUERTO[tipo] + camino
             if ah * PAGO_NACION_ANIOS >= costo and (mejor is None or ah / costo > mejor[0]):
-                mejor = (ah / costo, o, tipo, Ec, costo, ah)
+                mejor = (ah / costo, o, tipo, Ec, costo, ah, "nacion")
+            elif tipo == "puerto_rio" and self.municipio and ah * PAGO_MUNI_ANIOS >= COSTO_PUERTO_MUNI + camino \
+                    and (mejor is None or mejor[6] == "municipio" and ah / (COSTO_PUERTO_MUNI + camino) > mejor[0]):
+                mejor = (ah / (COSTO_PUERTO_MUNI + camino), o, tipo, Ec, COSTO_PUERTO_MUNI + camino, ah, "municipio")
         if mejor is None:
             return
-        _, (i, j), tipo, Ec, costo, ah = mejor
+        _, (i, j), tipo, Ec, costo, ah, quien = mejor
+        if quien == "municipio" and not self._pagar_obra_muni(costo):
+            return
         self.puerto_sem = self.semana
-        p = self._nueva_puerta(i, j, tipo, Ec, "nacion")
+        p = self._nueva_puerta(i, j, tipo, Ec, quien)
         ci, cj = i // self.fc, j // self.fc
         cl = int(self.nav_c[max(0, ci - 1):ci + 2, max(0, cj - 1):cj + 2].max())
         medio = "barcos" if tipo == "puerto_mar" else ("vapores" if cl >= 3 else "champanes")
-        self._noticia("caminos", f"La Nación construye el {p['nombre']}: los {medio} sacan la carga del territorio "
+        quien_txt = "La Nación construye" if quien == "nacion" else "El municipio construye"
+        self._noticia("caminos", f"{quien_txt} {al_de(p['nombre'], '')}: los {medio} sacan la carga del territorio "
                                  f"(se ahorrarían ${_miles(ah)} al año en fletes).", p["x"], p["y"])
         self._pedir_camino_salida(p)
+        self._red_agua()
         self._recalcular_transporte()
 
-    def _muelles_nuevos(self):
-        """El municipio construye un par de muelles con champán o vapor donde mucha carga cruza el agua en canoa."""
-        if not self.municipio:
+    def _ahorro_nodo(self, c_sitio, w_sitio):
+        """Lo que se ahorraría al año la carga con el exterior si hubiera un muelle en la celda c_sitio (junto al agua
+        w_sitio): la carga llega al muelle y baja por el agua hasta el puerto que le salga más barato."""
+        from scipy.sparse.csgraph import dijkstra
+        cg = getattr(self, "_cg", None)
+        if cg is None or cg.sum() <= 0:
+            return 0.0
+        puertos = [n for n in self._nodos_red() if n["tipo"] == "puerto"]
+        if not puertos:
+            return 0.0
+        Dw, _, _ = self._dijkstra_agua([w_sitio], 2)
+        lado = self.fc * self.dx / 1000
+        W = min((float(Dw[p["agua"]]) * getattr(self, "f_agua", 1.0) + 2 * EMBARQUE_MUELLE + lado + self._dE(p["puerta"])
+                 for p in puertos if np.isfinite(Dw[p["agua"]])), default=None)
+        if W is None:
+            return 0.0
+        D = dijkstra(self._G, indices=[int(c_sitio)])[0]
+        tar = self._tarifa()
+        nuevo = np.maximum(0.0, D + W) * tar
+        return float(np.sum(cg * np.maximum(0.0, self.c_puerta.ravel() - nuevo)))
+
+    def _nodos_nuevos(self):
+        """Muelles y embarcaderos nuevos: donde la carga cruza el agua en canoa, o donde una zona con carga queda junto
+        a agua navegable que lleva a un puerto. Si hay municipio y la obra se paga en 6 años, hace un muelle; si no,
+        los vecinos arman un embarcadero en convite cuando les ahorra al menos $15 al año."""
+        if not hasattr(self, "_G") or getattr(self, "_cg", None) is None:
             return
-        pares = getattr(self, "_pares_canoa", {})
-        if not pares:
+        if any(n.get("estado") == "construyendo" for n in getattr(self, "nodos_agua", [])):
             return
         from scipy.sparse.csgraph import dijkstra
         tar = self._tarifa()
-        hechos = {(m["a"], m["b"]) for m in self.muelles}
-        for (a, b), t in sorted(pares.items(), key=lambda kv: -kv[1])[:4]:
-            if t < 30 or (a, b) in hechos or (b, a) in hechos:
+        lado = self.fc * self.dx / 1000
+        existentes = [n["celda"] for n in self._nodos_red()]
+
+        def lejos(c):
+            ci, cj = divmod(int(c), self.nxc)
+            return all(math.hypot(ci - e // self.nxc, cj - e % self.nxc) * lado > 1.5 for e in existentes)
+        cand = []                                          # (ahorro, [celdas], [aguas])
+        # cruces en canoa
+        for (a, b), t in sorted(getattr(self, "_pares_canoa", {}).items(), key=lambda kv: -kv[1])[:4]:
+            if t < 10:
                 continue
-            # agua navegable junto a cada orilla
-            def agua_junto(c):
-                ci, cj = divmod(int(c), self.nxc)
-                best = None
-                for di in (-1, 0, 1):
-                    for dj in (-1, 0, 1):
-                        x, y = ci + di, cj + dj
-                        if 0 <= x < self.nyc and 0 <= y < self.nxc and self.nav_c[x, y] >= 2:
-                            if best is None or self.nav_c[x, y] > self.nav_c.flat[best]:
-                                best = x * self.nxc + y
-                return best
-            wa, wb = agua_junto(a), agua_junto(b)
+            wa, wb = self._agua_junto(a), self._agua_junto(b)
             if wa is None or wb is None:
                 continue
-            Dw, Lr, cmin = self._dijkstra_agua([wa], 2)
+            Dw, _, _ = self._dijkstra_agua([wa], 2)
             if not np.isfinite(Dw[wb]):
                 continue
-            costo_nav = float(Dw[wb]) + 2 * EMBARQUE_MUELLE + self.fc * self.dx / 1000 * 0.5
             D_old = float(dijkstra(self._G, indices=[a])[0][b])
-            ah = t * 1000 * max(0.0, D_old - costo_nav) * tar
-            costo = 2 * COSTO_MUELLE + 100
-            if ah * PAGO_MUNI_ANIOS < costo or not self._pagar_obra_muni(costo):
-                continue
-            cl = int(cmin[wb])
-            sitios = []
-            for c in (a, b):
-                ci, cj = divmod(int(c), self.nxc)
-                o = self._orilla_cerca(ci * self.fc + self.fc // 2, cj * self.fc + self.fc // 2, 600.0)
-                sitios.append(o)
-            m = {"a": int(a), "b": int(b), "costo": costo_nav, "clase": cl, "km": float(Lr[wb]), "t": float(t),
-                 "sitios": [list(s) if s else None for s in sitios], "semana": self.semana}
-            self.muelles.append(m)
-            o = sitios[0] or divmod(int(a), self.nxc)
-            x, y = (o[1] + 0.5) * self.dx / 1000, (o[0] + 0.5) * self.dx / 1000
-            self._noticia("caminos", f"El municipio construye dos muelles y pone a andar un {NAV_NOMBRE[cl]} que cruza "
-                                     f"{_miles(Lr[wb], 1)} km de agua: la carga deja la canoa.", x, y)
-            self._recalcular_transporte()
+            ah = t * 1000 * max(0.0, D_old - (float(Dw[wb]) + 2 * EMBARQUE_MUELLE + lado)) * tar
+            celdas = [c for c in (a, b) if lejos(c)]
+            if celdas:
+                cand.append((ah, celdas, [self._agua_junto(c) for c in celdas]))
+        # orillas con carga junto a agua que lleva a un puerto
+        cg = self._cg.reshape(self.nyc, self.nxc)
+        from scipy.ndimage import uniform_filter, binary_dilation
+        cerca = uniform_filter(cg, size=9, mode="constant") * 81
+        nav = self.nav_c >= 2
+        orilla = binary_dilation(nav) & ~nav
+        idx = np.nonzero(orilla.ravel())[0]
+        idx = [c for c in idx[np.argsort(-cerca.ravel()[idx])][:12] if lejos(c)][:4]
+        for c in idx:
+            w = self._agua_junto(c)
+            if w is not None:
+                cand.append((self._ahorro_nodo(c, w), [int(c)], [w]))
+        if not cand:
             return
+        ah, celdas, aguas = max(cand, key=lambda t_: t_[0] / len(t_[1]))
+        costo_muni = len(celdas) * COSTO_MUELLE + 100
+        if self.municipio and ah * PAGO_MUNI_ANIOS >= costo_muni and self._pagar_obra_muni(costo_muni):
+            quien, estado = "municipio", "abierto"
+        elif ah >= 15 * len(celdas):
+            quien, estado = "vecinos", "construyendo"
+        else:
+            return
+        nuevos = []
+        for c, w in zip(celdas, aguas):
+            ci, cj = divmod(int(c), self.nxc)
+            o = self._orilla_cerca(ci * self.fc + self.fc // 2, cj * self.fc + self.fc // 2, 600.0)
+            fam = [h.id for h in self.hogares.values() if h.vivo and h.casa >= 0 and
+                   math.hypot(h.casa // self.nx - ci * self.fc, h.casa % self.nx - cj * self.fc) * self.dx < 2000]
+            n = {"id": len(self.nodos_agua), "tipo": "muelle" if quien == "municipio" else "embarcadero", "celda": int(c),
+                 "agua": int(w), "sitio": list(o) if o else None, "clase": int(self.nav_c.flat[w]), "quien": quien,
+                 "estado": estado, "semana": self.semana, "aporta": fam,
+                 "jornales_rest": JORNALES_EMBARCADERO if estado == "construyendo" else 0.0}
+            self.nodos_agua.append(n)
+            nuevos.append(n)
+        o = nuevos[0]["sitio"] or divmod(celdas[0], self.nxc)
+        x, y = (o[1] + 0.5) * self.dx / 1000, (o[0] + 0.5) * self.dx / 1000
+        cl = NAV_NOMBRE[max(n["clase"] for n in nuevos)]
+        if quien == "municipio":
+            self._noticia("caminos", f"El municipio construye {'dos muelles' if len(nuevos) > 1 else 'un muelle'}: la carga va "
+                                     f"en {cl} (se ahorrarían ${_miles(ah)} al año en fletes).", x, y)
+            self._red_agua()
+            self._recalcular_transporte()
+        else:
+            self._noticia("caminos", f"Los vecinos empiezan a armar {'dos embarcaderos' if len(nuevos) > 1 else 'un embarcadero'} "
+                                     f"para cargar el {cl}: les tomará unos {_miles(JORNALES_EMBARCADERO * len(nuevos))} jornales.", x, y)
+
+    # ------------------------------------------------------------------ cada mes: convite de los embarcaderos, bogas
+    def _mes_fase7(self):
+        if getattr(self, "salidas_v", 0) < 2:
+            return
+        vivos = {h.id: h for h in self.hogares.values() if h.vivo}
+        self.convite = getattr(self, "convite", {})
+        cambio = False
+        for n in self.nodos_agua:
+            if n.get("estado") != "construyendo":
+                continue
+            fam = [vivos[k] for k in n.get("aporta", []) if k in vivos]
+            if not fam:
+                n["estado"] = "abandonado"
+                continue
+            for h in fam:
+                self.convite[h.id] = self.convite.get(h.id, 0.0) + 1.5
+            n["jornales_rest"] -= len(fam) * 1.5 * SEM / 12
+            if n["jornales_rest"] <= 0:
+                n["estado"] = "abierto"
+                cambio = True
+                o = n.get("sitio") or divmod(n["celda"], self.nxc)
+                self._noticia("caminos", f"Queda listo el embarcadero de los vecinos: ya se carga el {NAV_NOMBRE[n['clase']]} ahí.",
+                              (o[1] + 0.5) * self.dx / 1000, (o[0] + 0.5) * self.dx / 1000)
+        self._bogas_mes()
+        if cambio or getattr(self, "_red_sucia", False):
+            self._red_sucia = False
+            self._red_agua()
+            self._recalcular_transporte()
+
+    def _bogas_mes(self):
+        """Los bogas y champaneros viven del flete por el agua, como los arrieros del de tierra. Hacen falta tantos como
+        toneladas por el agua / 50 t al año; la tarifa del agua sube si faltan y baja si sobran."""
+        carga_t = getattr(self, "carga_anual", 0.0) * 0.02 * 52 / 1000
+        t_agua = getattr(self, "frac_agua", 0.0) * carga_t
+        hf = t_agua / T_BOGA_ANIO
+        bogas = [h for h in self.hogares.values() if h.vivo and getattr(h, "boga", False)]
+        n = len(bogas)
+        pool = getattr(self, "pool_agua_anio", 0.0) * 0.02 * 52 * 0.7
+        if n > 1.3 * hf + 1 and bogas and self.rng.random() < 0.3:
+            h = bogas[int(self.rng.integers(0, len(bogas)))]
+            h.boga = False
+            h.historia.append((self.semana, "Deja la boga: hay demasiadas embarcaciones para la carga que hay."))
+        elif n < hf and pool / (1 + n) > 45 * self.salario * 1.5:
+            cand = [h for h in self.hogares.values() if h.vivo and h.casa >= 0 and not getattr(h, "boga", False) and not h.arriero
+                    and getattr(h, "minero", None) is None and not getattr(h, "pescador", False)
+                    and self.dist_agua.flat[h.casa] < 600 and self.nav[max(0, h.casa // self.nx - 30):h.casa // self.nx + 31,
+                                                                     max(0, h.casa % self.nx - 30):h.casa % self.nx + 31].max() >= 1]
+            cand = [h for h in cand if h.dinero + self._cupo(h) > COSTO_CHAMPAN * 1.5]
+            if cand:
+                h = max(cand, key=lambda h_: h_.dinero)
+                if h.dinero < COSTO_CHAMPAN + 5:
+                    self._prestar(h, COSTO_CHAMPAN + 5 - h.dinero, "para comprar un champán")
+                if h.dinero >= COSTO_CHAMPAN:
+                    h.dinero -= COSTO_CHAMPAN
+                    h.boga = True
+                    h.historia.append((self.semana, "Compra un champán y se vuelve boga: lleva carga por el agua."))
+                    if "primer_boga" not in self.hitos:
+                        self.hitos.add("primer_boga")
+                        self._noticia("economia", f"La familia {h.apellido} compra un champán y empieza a llevar carga por el agua.",
+                                      *self._xy(h.casa))
+        obj = float(np.clip(1 + 0.4 * (0.5 * hf - n) / (1.5 * hf + n + 1), 0.7, 1.4))
+        viejo = getattr(self, "f_agua", 1.0)
+        self.f_agua = 0.8 * viejo + 0.2 * obj
+        if abs(self.f_agua / viejo - 1) > 0.05:
+            self._red_sucia = True
 
     # ------------------------------------------------------------------ vista 3D: obras fuera de los cascos
     def _angulo_hacia(self, i, j, mask, r=40):
@@ -541,13 +738,14 @@ class Fase7:
             out.append({"tipo": "muelle", "x": self.muelle["x"], "y": self.muelle["y"],
                         "ang": round(self._angulo_hacia(min(mi, self.ny - 1), min(mj, self.nx - 1), agua_nav), 3),
                         "clase": 3, "nombre": self.muelle.get("nombre")})
-        for m in getattr(self, "muelles", []):
-            for s in m.get("sitios", []):
-                if not s:
-                    continue
-                i, j = s
-                out.append({"tipo": "muelle", "x": (j + 0.5) * self.dx / 1000, "y": (i + 0.5) * self.dx / 1000,
-                            "ang": round(self._angulo_hacia(i, j, agua_nav), 3), "clase": m.get("clase", 2)})
+        for n in getattr(self, "nodos_agua", []):
+            s_ = n.get("sitio")
+            if not s_ or n.get("estado") not in ("abierto", "construyendo"):
+                continue
+            i, j = s_
+            out.append({"tipo": "muelle", "x": (j + 0.5) * self.dx / 1000, "y": (i + 0.5) * self.dx / 1000,
+                        "ang": round(self._angulo_hacia(i, j, agua_nav), 3), "clase": n.get("clase", 2),
+                        "chico": n.get("tipo") == "embarcadero"})
         for y in getattr(self, "yacimientos", []):
             if not y.get("abierto"):
                 continue
@@ -569,7 +767,10 @@ class Fase7:
             return {"id": id_, "nombre": nombre, "unidad": unidad, "grupo": grupo, "definicion": definicion,
                     "frecuencia": "semanal"}
         return [s("salidas", "Salidas al mundo", "número", "Infraestructura", "Puertas por donde entra y sale la carga: paradas, terminales, estaciones y puertos."),
-                s("muelles", "Pares de muelles", "número", "Infraestructura", "Pares de muelles con champán o vapor que cruzan lagos y ríos."),
+                s("muelles", "Muelles y embarcaderos", "número", "Infraestructura", "Muelles (del municipio) y embarcaderos (de los vecinos) donde se carga el champán o el vapor."),
+                s("bogas", "Bogas y champaneros", "hogares", "Infraestructura", "Hogares que viven de llevar carga por el agua."),
+                s("factor_flete_agua", "Factor del flete por el agua", "× referencia", "Infraestructura", "Tarifa del agua frente a la de referencia: sube si faltan bogas, baja si sobran."),
+                s("carga_agua_pct", "Carga que va por el agua", "%", "Infraestructura", "Parte del recorrido de la carga que se hace en canoa, champán o vapor."),
                 s("carga_exterior_t", "Carga con el exterior", "t/año", "Infraestructura", "Toneladas al año que salen o entran por las puertas."),
                 s("carga_agua_t", "Carga por el agua", "t/año", "Infraestructura", "Toneladas al año que cruzan el agua en canoa o entre muelles."),
                 s("alcance_colonizacion", "Alcance de la colonización", "km equivalentes", "Población", "Hasta dónde se aleja de la puerta, en costo de viaje, una familia que llega (crece con los años y los caminos).")]
@@ -578,7 +779,10 @@ class Fase7:
         if getattr(self, "salidas_v", 0) < 1 or "salidas" not in self.series:
             return
         put("salidas", len(self.puertas))
-        put("muelles", len(getattr(self, "muelles", [])))
+        put("muelles", sum(1 for n in getattr(self, "nodos_agua", []) if n.get("estado") == "abierto"))
+        put("bogas", sum(1 for h in self.hogares.values() if h.vivo and getattr(h, "boga", False)))
+        put("factor_flete_agua", getattr(self, "f_agua", 1.0))
+        put("carga_agua_pct", 100 * getattr(self, "frac_agua", 0.0))
         put("carga_exterior_t", float(getattr(self, "_cg", np.zeros(1)).sum()) / 1000)
         put("carga_agua_t", float(getattr(self, "carga_canoa_t", 0.0)))
         put("alcance_colonizacion", self._alcance_colonizacion())

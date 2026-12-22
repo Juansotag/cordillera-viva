@@ -445,6 +445,8 @@ class Fase4:
                 m = "Minería"
             elif getattr(h, "pescador", False):
                 m = "Pesca"
+            elif getattr(h, "boga", False):
+                m = "Boga (carga por el agua)"
             elif h.reses >= 5:
                 m = "Ganado"
             elif ha > 0:
