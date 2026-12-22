@@ -1541,6 +1541,18 @@ def api_suelo3d(mid):
             for k_ in ("calle_mask", "plaza_mask", "via_mask"):
                 if getattr(pp, k_, None) is not None:
                     m_ |= np.asarray(getattr(pp, k_))[big]
+            # y todo el casco: sus manzanas y 30 m alrededor de cada calle (si no, el agua se colaba por las puntas de la
+            # calle de la orilla y quedaba una franja inundada entre ella y el damero)
+            calles_ = np.zeros(u_.shape, bool)
+            for k_ in ("calle_mask", "plaza_mask"):
+                if getattr(pp, k_, None) is not None:
+                    calles_ |= np.asarray(getattr(pp, k_))[big]
+            if calles_.any():
+                from scipy.ndimage import binary_dilation as _bd
+                m_ |= _bd(calles_, iterations=max(1, int(round(30.0 / dx))))
+            if hasattr(pp, "_en_casco"):
+                yy_, xx_ = np.mgrid[I0:I1, J0:J1]
+                m_ |= pp._en_casco((xx_ + 0.5) * dx, (yy_ + 0.5) * dx)
             casas_ = np.zeros(u_.shape, bool)
             for h_ in pp.hogares.values():
                 if h_.vivo and h_.casa >= 0:
@@ -2420,7 +2432,7 @@ def api_ter_vista3d(mid, pid):
                 continue
             v_ = t["via"]
             # dentro del casco de un pueblo el camino es una calle más: solo se dibujan los pedazos de afuera
-            piezas = p.rutas_fuera_del_casco(ru) if hasattr(p, "rutas_fuera_del_casco") else [ru]
+            piezas = p.rutas_fuera_del_casco(ru) if hasattr(p, "rutas_fuera_del_casco") and not p._es_tren(t) else [ru]
             for q_, ru_ in enumerate(piezas):
                 vias.append({"id": 90000 + k * 64 + q_, "nodos": [], "via": {"tipo": v_["tipo_via"], "ancho": v_["ancho_m"], "ap": v_["apariencia"]},
                              "rutas": [{"metodo": "optima", **ru_}], "j": {}, "empalme": [True, True], "nombre": t.get("nombre")})

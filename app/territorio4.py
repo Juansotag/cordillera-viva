@@ -339,9 +339,17 @@ class Fase4:
                     if t_.get("xy") and len(t_["xy"]) >= 2 and not (ru_.get("perfil") or {}).get("z_terreno"):
                         t_["ruta"] = self._ruta_de_eje(t_["xy"], ru_ or None)
                 self.perfil_v = 1
-            if getattr(self, "puentes_agua_v", 0) < 7:   # los caminos y el agua: puentes secos fuera, caminos fuera del
+            if getattr(self, "puentes_agua_v", 0) < 10:   # los caminos y el agua: puentes secos fuera, caminos fuera del
                 movidos = []                                 # cauce, y su puente donde cruzan el agua que se ve
                 for k_, t_ in list(getattr(self, "trazados", {}).items()):
+                    if t_.get("xy") and self._es_escalera(t_["xy"]):    # trazado de respaldo en escalera: derecho
+                        nuevo = self._suavizar_escalera(t_["xy"])
+                        t_["ruta"] = self._ruta_de_eje(nuevo, None)
+                        t_["xy"] = nuevo
+                        t_["aristas"], largo_, subida_ = self._aristas_de(nuevo)
+                        t_["largo_km"] = round(largo_, 3)
+                        t_["pend"] = round(subida_ / max(largo_ * 1000, 1.0), 4)
+                        movidos.append(k_)
                     ru_ = t_.get("ruta")
                     if ru_ and (ru_.get("perfil") or {}).get("z"):
                         self._quitar_puentes_auto(ru_)
@@ -349,7 +357,7 @@ class Fase4:
                             movidos.append(k_)
                 for k_ in movidos:
                     self._soldar_puntas(k_)
-                self.puentes_agua_v = 7
+                self.puentes_agua_v = 10
                 self._recortar_puntas_mojadas()
                 if hasattr(self, "_red_cambio"):
                     self._red_cambio()
@@ -571,10 +579,14 @@ class Fase4:
                     Q.append([x0 + (x1 - x0) * q / m_, y0 + (y1 - y0) * q / m_, x0 + (x1 - x0) * (q + 1) / m_,
                               y0 + (y1 - y0) * (q + 1) / m_, sm])
             Q = np.asarray(Q, float).reshape(-1, 5)
-            if len(Q):
+            if len(Q) and not self._es_tren(t):           # (el tren no es una calle: atraviesa el casco)
                 Q = Q[~self._en_casco((Q[:, 0] + Q[:, 2]) / 2, (Q[:, 1] + Q[:, 3]) / 2)]
             out.append(Q)
         return np.concatenate(out) if out else np.zeros((0, 5))
+
+    @staticmethod
+    def _es_tren(t):
+        return bool(t.get("tren") or t.get("tipo") == "tren" or (t.get("via") or {}).get("tipo_via") == "ferrocarril")
 
     def _en_casco(self, xs, ys):
         """¿Los puntos (xs, ys) [m] caen dentro del casco de algún pueblo (sus manzanas a la vista y media calle más)?"""
@@ -1636,6 +1648,9 @@ class Fase4:
         if not dentro.any():
             return [ru]
         n = len(P)
+        dd_ = np.asarray(d, float)
+        for e in ru.get("estructuras", []):                # un puente, viaducto o túnel siempre se dibuja entero
+            dentro &= ~((dd_ >= e["d0_km"] - 0.012) & (dd_ <= e["d1_km"] + 0.012))
         afuera = ~dentro
         piezas = []
         q = 0
@@ -1655,10 +1670,12 @@ class Fase4:
             r["xy_km"] = xy[a:b + 1]
             r["perfil"] = {k: [round(x - d0, 4) for x in v[a:b + 1]] if k == "d_km" else v[a:b + 1] for k, v in pf.items()
                            if isinstance(v, list) and len(v) == n}
-            r["estructuras"] = [dict(e, d0_km=round(e["d0_km"] - d0, 4), d1_km=round(e["d1_km"] - d0, 4))
-                                for e in ru.get("estructuras", []) if e["d0_km"] >= d0 - 1e-6 and e["d1_km"] <= d1 + 1e-6]
-            r["puentes_km"] = [[round(x0 - d0, 4), round(x1 - d0, 4)] for x0, x1 in ru.get("puentes_km", [])
-                               if x0 >= d0 - 1e-6 and x1 <= d1 + 1e-6]
+            # las obras que tocan el pedazo, recortadas a él (si no, quedaba la rasante del tablero sin su puente: un
+            # terraplén atravesando el río)
+            r["estructuras"] = [dict(e, d0_km=round(max(e["d0_km"], d0) - d0, 4), d1_km=round(min(e["d1_km"], d1) - d0, 4))
+                                for e in ru.get("estructuras", []) if e["d1_km"] > d0 + 1e-6 and e["d0_km"] < d1 - 1e-6]
+            r["puentes_km"] = [[round(max(x0, d0) - d0, 4), round(min(x1, d1) - d0, 4)] for x0, x1 in ru.get("puentes_km", [])
+                               if x1 > d0 + 1e-6 and x0 < d1 - 1e-6]
             r["alcantarillas_km"] = [[round(x[0] - d0, 4), round(x[1] - d0, 4)] + list(x[2:]) for x in ru.get("alcantarillas_km", [])
                                      if x[0] >= d0 - 1e-6 and x[1] <= d1 + 1e-6]
             r["largo_km"] = round(d1 - d0, 4)

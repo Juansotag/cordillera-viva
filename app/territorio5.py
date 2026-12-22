@@ -908,7 +908,7 @@ class Fase5:
         self.trazos_pendientes = [j for j in getattr(self, "trazos_pendientes", []) if j["clave"] != job["clave"]]
         xy = (ruta or {}).get("xy_km")
         if not xy:
-            xy = self._ruta_rejilla(job["origen"], job["destino"])
+            xy = self._suavizar_escalera(self._ruta_rejilla(job["origen"], job["destino"]))
             ruta = None
         if (not xy or len(xy) < 2) and job.get("tipo") == "acceso":
             xy = [list(job["origen"]), list(job["destino"])]      # el acceso existe aunque no haya trazado posible
@@ -1102,6 +1102,45 @@ class Fase5:
             self._puentes_en_agua(r, ancho_m)
         return r
 
+    def _rasante_razonable(self, r, ancho_m=6.0, solo_viaductos=False):
+        """Un sendero o camino de herradura (menos de 3 m) sigue el terreno: sin viaductos, túneles ni terraplenes (sus
+        puentes sobre el agua los vuelve a poner _puentes_en_agua). En una vía mayor, un relleno de más de 12 m sin obra
+        (que en 3D se veía como un dique de tierra atravesando el valle) pasa a ser viaducto. Cambia r en su lugar."""
+        pf = r.get("perfil") or {}
+        d, z = pf.get("d_km"), pf.get("z")
+        if not d or not z:
+            return r
+        d = np.asarray(d, float)
+        z = np.asarray(z, float)
+        zt = np.asarray(pf.get("z_terreno") or z, float)
+        if ancho_m < 3.0 and not solo_viaductos:
+            r["estructuras"] = []
+            r["puentes_km"], r["puentes"] = [], 0
+            r["tuneles"] = 0
+            pf["z"] = np.round(zt, 2).tolist()
+            r["perfil"] = pf
+            return r
+        obra = np.zeros(len(d), bool)
+        for e in r.get("estructuras", []):
+            obra |= (d >= e["d0_km"] - 1e-6) & (d <= e["d1_km"] + 1e-6)
+        alto = ((z - zt) > 12.0) & ~obra
+        nuevos = []
+        q = 0
+        while q < len(d):
+            if not alto[q]:
+                q += 1
+                continue
+            q1 = q
+            while q1 + 1 < len(d) and alto[q1 + 1]:
+                q1 += 1
+            a, b = max(0, q - 1), min(len(d) - 1, q1 + 1)
+            if d[b] > d[a]:
+                nuevos.append({"tipo": "viaducto", "d0_km": round(float(d[a]), 4), "d1_km": round(float(d[b]), 4), "auto": True})
+            q = q1 + 1
+        if nuevos:
+            r["estructuras"] = sorted(r.get("estructuras", []) + nuevos, key=lambda e: e["d0_km"])
+        return r
+
     def _limpiar_puentes_secos(self, r, ancho_m=6.0):
         """Puentes sin agua que se vea debajo (sobre un hilo de agua, o de reglas anteriores): en un sendero o camino de
         herradura (menos de 3 m) se quitan y la rasante vuelve al terreno en todo el camino (un camino de mula no lleva
@@ -1194,12 +1233,12 @@ class Fase5:
                 tramos.append((a, b, fin))
         if not tramos:
             return False
-        thr = ancho_m / 2 + 3.0
+        thr = ancho_m / 2 + 10.0                          # el camino de la orilla, con 10 m de tierra hasta el agua
 
         def suave(Q):
             if len(Q) < 5:
                 return Q
-            for _ in range(3):
+            for _ in range(6):
                 Q = np.vstack([Q[0], (Q[:-2] + 2 * Q[1:-1] + Q[2:]) / 4, Q[-1]])
             return Q
         piezas = []                                       # (xy [m], d [km] nuevas, z, zt)
@@ -1316,6 +1355,40 @@ class Fase5:
         r["bajada_m"] = round(float(-dz[dz < 0].sum()), 2)
         return True
 
+    @staticmethod
+    def _es_escalera(xy):
+        """¿El eje [[x, y] km] es una escalera de la rejilla gruesa (tramos rectos en cruz de 100 m o más con esquinas de
+        90°)? Así sale el trazado de respaldo cuando el trazador no encuentra ruta."""
+        if not xy or len(xy) < 4:
+            return False
+        P = np.asarray(xy, float) * 1000
+        S = np.diff(P, axis=0)
+        L = np.hypot(S[:, 0], S[:, 1])
+        if L.sum() < 300:
+            return False
+        recto = (np.minimum(np.abs(S[:, 0]), np.abs(S[:, 1])) < 0.05 * np.maximum(L, 1e-6)) & (L >= 100)
+        u = S / np.maximum(L, 1e-6)[:, None]
+        esquinas = int((np.abs((u[:-1] * u[1:]).sum(axis=1)) < 0.2).sum())
+        return L[recto].sum() >= 0.6 * L.sum() and esquinas >= 2
+
+    def _suavizar_escalera(self, xy):
+        """Un eje en escalera (ver _es_escalera) se vuelve un camino que va derecho a donde va: por los puntos medios
+        de sus escalones, redondeado (Chaikin) y cada 10 m. Las puntas no se mueven. Otro eje se devuelve igual."""
+        if not self._es_escalera(xy):
+            return xy
+        P = np.asarray(xy, float)
+        Q = np.vstack([P[0], (P[:-1] + P[1:]) / 2, P[-1]])
+        for _ in range(4):
+            R = [Q[0]]
+            for a, b in zip(Q[:-1], Q[1:]):
+                R += [0.75 * a + 0.25 * b, 0.25 * a + 0.75 * b]
+            R.append(Q[-1])
+            Q = np.asarray(R)
+        d = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]
+        s = np.linspace(0, d[-1], max(2, int(d[-1] / 0.01) + 1))
+        out = np.column_stack([np.interp(s, d, Q[:, 0]), np.interp(s, d, Q[:, 1])])
+        return [[round(float(x), 4), round(float(y), 4)] for x, y in out]
+
     def _arreglar_agua(self, t, k=None):
         """Todo lo del agua para el camino t (dict de trazados): puentes secos fuera, fuera del cauce, puentes donde
         cruza. Si su eje cambió, se rehacen su eje, sus aristas y su largo. Devuelve si el eje cambió."""
@@ -1323,11 +1396,13 @@ class Fase5:
         if not r or not (r.get("perfil") or {}).get("z"):
             return False
         ancho = float((t.get("via") or {}).get("ancho_m", 6.0))
+        self._rasante_razonable(r, ancho)
         self._limpiar_puentes_secos(r, ancho)
         movio = self._sacar_del_cauce(r, ancho)
         if movio:
             self._limpiar_puentes_secos(r, ancho)
         self._puentes_en_agua(r, ancho, self._puntas_unidas(t["xy"], k) if t.get("xy") else (False, False))
+        self._rasante_razonable(r, ancho, solo_viaductos=True)
         if movio:
             xy = r["xy_km"]
             paso_ = max(1, len(xy) // 400)
@@ -1348,8 +1423,9 @@ class Fase5:
         return r
 
     def _recortar_puntas_mojadas(self):
-        """Las trochas de antes que terminan dentro del agua que se ve, sin empalmar con otro camino ni llegar a un muelle
-        o puerto (a 80 m), se recortan hasta la orilla. Las vías de acceso, salidas y el tren no se tocan."""
+        """Las trochas que terminan dentro del agua que se ve, sin llegar a un muelle o puerto (a 80 m), se recortan hasta
+        la orilla, salvo que empalmen allí con otro camino tras un tramo mojado corto (30 m o menos: dos trochas que se
+        juntan en un río angosto). Las vías de acceso, salidas y el tren no se tocan."""
         dov, _ = self._orilla_vis()
         try:
             muelles = [(o["x"], o["y"]) for o in self.obras_vista() if o.get("tipo") in ("muelle", "puerto_rio", "puerto_mar")]
@@ -1372,8 +1448,16 @@ class Fase5:
             a, b = 0, len(P) - 1
             for lado in (0, 1):
                 q = 0 if lado == 0 else len(P) - 1
-                if seco[q] or unidas[lado]:
+                if seco[q]:
                     continue
+                if unidas[lado]:                          # empalma en el agua: se queda solo si el tramo mojado es corto
+                    q2 = q
+                    while 0 <= q2 < len(P) and not seco[q2]:
+                        q2 += 1 if lado == 0 else -1
+                    q2 = min(max(q2, 0), len(P) - 1)
+                    dd2 = r["perfil"]["d_km"] if r.get("perfil") else None
+                    if dd2 is None or abs(dd2[q2] - dd2[q]) <= 0.03:
+                        continue
                 if any(math.hypot(P[q, 0] - mx, P[q, 1] - my) < 0.08 for mx, my in muelles):
                     continue
                 paso = 1 if lado == 0 else -1
@@ -1469,6 +1553,8 @@ class Fase5:
             q = q1 + 1
             if (a < 0 and not puntas[0]) or (b >= n and not puntas[1]) or (a < 0 and b >= n):
                 continue                                          # la punta del eje está en el agua (muelle, puerta)
+            if (a < 0 or b >= n) and (d[min(b, n - 1)] - d[max(a, 0)]) > 0.03:
+                continue                                          # una punta que empalma lejos dentro del agua: se recorta
             a, b = max(a, 0), min(b, n - 1)
             d0, d1 = float(d[a]), float(d[b])
             if any(d0 < ob1 and d1 > ob0 and tipo_ == "tunel" for ob0, ob1, tipo_ in obras3):
