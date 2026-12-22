@@ -6780,7 +6780,7 @@ function geometriaCasas() {
         // bordes es una recta; la franja va 5 cm encima de esa misma superficie
         const half = (w - 2.4) / 2;
         const sup = (e, t) => { const hc = alturaEn(...P_(e, 0)), sL = Math.max(hc, alturaEn(...P_(e, -half))), sR = Math.max(hc, alturaEn(...P_(e, half)));
-          return sL + (sR - sL) * (t + half) / (2 * half) + 0.17; };
+          return sL + (sR - sL) * (t + half) / (2 * half) + 0.22; };
         for (let t = -mitad + 0.25; t <= mitad - 0.25 + 1e-6; t += 1.0) {
           const Q = [[e0, t - 0.25], [e1, t - 0.25], [e1, t + 0.25], [e0, t + 0.25]].map(([e, tt]) => { const [x, y] = P_(e, tt); return [wX(x), (sup(e, tt) - nm) * k, wZ(y)]; });
           for (const V of [Q[0], Q[1], Q[2], Q[0], Q[2], Q[3]]) oz.push(V[0], V[1], V[2], 0, 1, 0, 0, 0);
@@ -7274,7 +7274,7 @@ function tallarCasco(z, F, C, e, su) {
   // rectángulo orientado: centro (x, y) km, eje u (unitario, mapa), a0..a1 a lo largo de u y b0..b1 a lo largo de v = (-uy, ux)
   // [m]; hFun(a, b) la altura objetivo; 'suave' m de transición al terreno de afuera
   const bordes = [];
-  const rect = (x, y, ux, uy, a0, a1, b0, b1, hFun, suave, muros = null) => {
+  const rect = (x, y, ux, uy, a0, a1, b0, b1, hFun, suave, muros = null, tope = 4) => {
     const dh = Math.abs(hFun((a0 + a1) / 2, (b0 + b1) / 2) - bil(zN, x, y));
     if (muros) {                                                          // con muro de contención: talud corto y empinado
       bordes.push({ x, y, ux, uy, a0, a1, b0, b1, lados: muros });
@@ -7292,7 +7292,7 @@ function tallarCasco(z, F, C, e, su) {
       if (d > suave) continue;
       const w = d <= 0 ? 1 : 1 - sstep(d / suave);
       // ningún corte ni relleno de más de 4 m: en una ladera brava la plataforma se queda corta antes que abrir un tajo
-      const t = Math.min(zN[q] + 4, Math.max(zN[q] - 4, hFun(Math.min(a1, Math.max(a0, a)), Math.min(b1, Math.max(b0, b)))));
+      const t = Math.min(zN[q] + tope, Math.max(zN[q] - tope, hFun(Math.min(a1, Math.max(a0, a)), Math.min(b1, Math.max(b0, b)))));
       out[q] += (t - out[q]) * w;
     }
   };
@@ -7342,7 +7342,7 @@ function tallarCasco(z, F, C, e, su) {
   for (const o of P3.obras || []) {
     const pd = PAD_O[o.tipo]; if (!pd || !dentro(o.x, o.y, 0.05)) continue;
     const ux = Math.cos(o.ang || 0), uy = Math.sin(o.ang || 0), h = bil(zN, o.x, o.y);
-    rect(o.x, o.y, ux, uy, pd[0], pd[1], -pd[2], pd[2], () => h, 2.5, ["a0", "a1", "b0", "b1"]);
+    rect(o.x, o.y, ux, uy, pd[0], pd[1], -pd[2], pd[2], () => h, 2.5, ["a0", "a1", "b0", "b1"], 8);
   }
   // plaza: un plano con pendiente de 6 % como mucho
   for (const pz of P3.plazas || []) {
