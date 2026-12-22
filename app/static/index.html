@@ -6493,6 +6493,8 @@ function geometriaCasas() {
     for (const b of [-ancho / 2, ancho / 2]) for (let a = orilla + 2; a <= fin; a += 6) caja(M, MADERA, a - 0.25, a + 0.25, b - 0.25, b + 0.25, hT + 0.3, hT + 0.9);  // bitas
   };
   function obra(o, id) {
+    // agua de ríos y lagos, o el mar (nivel 0): antes el mar no contaba y el muelle del mar perdía su rumbo
+    const aguaF = (x, y) => { const w = enAguaF(x, y); return Number.isFinite(w) ? w : marEnF(x, y) ? 0 : NaN; };
     const r = q_ => h01(id + 311, q_), h0 = alturaEn(o.x, o.y);
     // cada vértice sigue el terreno (en una ladera los rieles y los montones no quedan flotando); en los puertos y
     // muelles solo la parte en tierra (a < 0): el tablero sobre el agua va plano
@@ -6505,23 +6507,22 @@ function geometriaCasas() {
         const ux = Math.cos(a_), uy = Math.sin(a_);
         let d0 = null, wl = null, d1 = null;
         for (let d = 0; d <= 500; d += 2) {
-          const w = enAguaF(o.x + ux * d / 1000, o.y + uy * d / 1000);
+          const w = aguaF(o.x + ux * d / 1000, o.y + uy * d / 1000);
           if (Number.isFinite(w)) { if (d0 == null) { d0 = d; wl = w; } }
           else if (d0 != null) { d1 = d; break; }
           if (d0 == null && d > 160) break;
         }
         return d0 == null ? null : { d0, wl, d1 };
       };
-      // de frente al agua: el rumbo medio hacia el agua que hay a menos de 40 m (en un río, perpendicular a la orilla; antes
-      // un muelle podía salir a lo largo del río y meter la cabeza en T en el barranco del frente)
+      // si de frente no hay agua a 160 m, el rumbo medio hacia el agua que hay alrededor (perpendicular a la orilla)
       let sx = 0, sy = 0;
       for (let rr = 4; rr <= 40; rr += 4) for (let k_ = 0; k_ < 24; k_++) {
         const a_ = k_ * Math.PI / 12;
-        if (Number.isFinite(enAguaF(o.x + Math.cos(a_) * rr / 1000, o.y + Math.sin(a_) * rr / 1000))) { sx += Math.cos(a_) / rr; sy += Math.sin(a_) / rr; }
+        if (Number.isFinite(aguaF(o.x + Math.cos(a_) * rr / 1000, o.y + Math.sin(a_) * rr / 1000))) { sx += Math.cos(a_) / rr; sy += Math.sin(a_) / rr; }
       }
-      if (Math.hypot(sx, sy) > 1e-6) ang = Math.atan2(sy, sx);
       let mej = mirar(ang);
-      if (!mej || mej.d0 > 40) {
+      if (!mej && Math.hypot(sx, sy) > 1e-6) { ang = Math.atan2(sy, sx); mej = mirar(ang); }
+      if (!mej) {
         for (let k_ = 1; k_ < 24; k_++) {
           const a_ = ang + k_ * Math.PI / 12, m_ = mirar(a_);
           if (m_ && (!mej || m_.d0 < mej.d0 - 4)) { mej = m_; ang = a_; }
@@ -6550,7 +6551,7 @@ function geometriaCasas() {
       let mn = Infinity, mx = -Infinity;
       for (const a of [a0, (a0 + a1) / 2, a1]) for (const b of [b0, (b0 + b1) / 2, b1]) {
         const P = M0(a, b, 0), xy = kmDeMundo(P[0], P[2]);
-        if (Number.isFinite(enAguaF(xy[0], xy[1]))) return Infinity;
+        if (Number.isFinite(aguaF(xy[0], xy[1]))) return Infinity;
         const z = alturaEn(xy[0], xy[1]); if (!Number.isFinite(z)) return Infinity;
         mn = Math.min(mn, z); mx = Math.max(mx, z);
       }
@@ -6570,7 +6571,7 @@ function geometriaCasas() {
       let m_ = 16;
       for (const sg of [-1, 1]) {
         let d = 0;
-        for (; d <= 16; d += 1) if (!Number.isFinite(enAguaF(o.x + (ux * a - sg * uy * d) / 1000, o.y + (uy * a + sg * ux * d) / 1000))) break;
+        for (; d <= 16; d += 1) if (!Number.isFinite(aguaF(o.x + (ux * a - sg * uy * d) / 1000, o.y + (uy * a + sg * ux * d) / 1000))) break;
         m_ = Math.min(m_, d);
       }
       return m_;
