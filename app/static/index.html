@@ -7714,8 +7714,13 @@ function dibujar3D() {
     // para ver el mapa entero
     if (dist * L3() < 2.5) {
       const m = 0.002 * Math.min(1, dist * L3() / 0.5);
+      const ox = ojo[0], oz = ojo[2];
       ojo[0] = Math.min(wX(info.L_km) - m, Math.max(wX(0) + m, ojo[0]));
       ojo[2] = Math.min(wZ(0) - m, Math.max(wZ(info.L_km_y) + m, ojo[2]));
+      if (ox !== ojo[0] || oz !== ojo[2]) {             // al correrla al borde no puede quedar dentro de un cerro
+        const [xk, yk] = kmDeMundo(ojo[0], ojo[2]), z = alturaEn(xk, yk);
+        if (Number.isFinite(z)) ojo[1] = Math.max(ojo[1], (z + 8 - nm3()) * k3());
+      }
     }
     mvp = M4.mul(M4.persp(fov, c.width / c.height, Math.max(1e-6, dist * 0.002), 30), M4.mirar(ojo, obj, [0, 1, 0]));
   }
