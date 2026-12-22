@@ -2202,6 +2202,8 @@ def _cargar_corredor(mid, pid):
             p._preparar_orillas(tr)
     p._migrar_fase4()                                # plano urbano y árboles introducidos (fase 4)
     p._migrar_fase6()                                # crédito, flete variable, pesca de oficio (fase 6)
+    p._migrar_fase8()                                # bancos y prestamistas (fase 8)
+    p._migrar_fase7()                                # salidas, navegación y colonización desde la puerta (fase 7)
     c = territorio.Corredor(p, carpeta)
     with _CANDADO_P:
         PARTIDAS.setdefault((mid, pid), c)
@@ -2385,6 +2387,11 @@ def api_ter_vista3d(mid, pid):
             v_ = t["via"]
             vias.append({"id": 90000 + k, "nodos": [], "via": {"tipo": v_["tipo_via"], "ancho": v_["ancho_m"], "ap": v_["apariencia"]},
                          "rutas": [{"metodo": "optima", **ru}], "j": {}, "empalme": [True, True], "nombre": t.get("nombre")})
+        obras = p.obras_vista() if hasattr(p, "obras_vista") else []
+        bancos = p.bancos_vista() if hasattr(p, "bancos_vista") else []
+        sedes = {b["casa"] for b in bancos if b.get("casa") is not None}
+        if sedes:                                    # la casa donde funciona el banco se dibuja como el banco
+            casas = [c_ for c_ in casas if c_[3] not in sedes]
         servicios = [{"tipo": s["tipo"], "x": (s["j"] + 0.5) * p.dx / 1000, "y": (s["i"] + 0.5) * p.dx / 1000, "asent": s["asent"]}
                      for s in getattr(p, "servicios", [])]
         pueblos = [{"id": a["id"], "x": (a["j"] + 0.5) * p.dx / 1000, "y": (a["i"] + 0.5) * p.dx / 1000, "nivel": a["nivel"],
@@ -2396,6 +2403,7 @@ def api_ter_vista3d(mid, pid):
                                                  for q in c_["celdas"]]} for c_ in getattr(p, "canales", [])]
         out = {"casas": casas, "vias": vias, "servicios": servicios, "pueblos": pueblos, "nombre": p.nombre, "anio": p.semana // 52,
                "edificios": edificios, "calles": calles, "plazas": plazas, "reses": reses, "canales": canales,
+               "obras": obras, "bancos": bancos,
                "senderos": p.senderos_vista() if hasattr(p, "senderos_vista") else [],
                "semana": p.semana, "animales": f3["animales"], "especies": list(f3.get("nombres", {}).keys())}
     return jsonify(out)
@@ -2448,7 +2456,7 @@ def api_ter_nueva(mid):
             "colonos_iniciales": int(np.clip(int(d.get("colonos_iniciales") or 8), 1, 200)),
             "precios": d.get("precios") if d.get("precios") in ("estable", "volatil") else "volatil",
             "cambio_climatico": float(np.clip(float(d.get("cambio_climatico", 1.0)), 0, 2)),
-            "tipo_puerta": d.get("tipo_puerta") if d.get("tipo_puerta") in ("parada", "estacion") else "parada"}
+            "tipo_puerta": d.get("tipo_puerta") if d.get("tipo_puerta") in ("auto", "puerto", "parada", "terminal", "estacion") else "auto"}
     if d.get("puerta_x") is not None and d.get("puerta_y") is not None:
         form["puerta_x"], form["puerta_y"] = float(d["puerta_x"]), float(d["puerta_y"])
     try:

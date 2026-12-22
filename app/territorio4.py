@@ -443,6 +443,8 @@ class Fase4:
             fincas.append(round(ha, 2))
             if getattr(h, "minero", None) is not None:
                 m = "Minería"
+            elif getattr(h, "pescador", False):
+                m = "Pesca"
             elif h.reses >= 5:
                 m = "Ganado"
             elif ha > 0:
@@ -470,6 +472,14 @@ class Fase4:
                 "cultivos": [u for u in ley.get("usos", []) if u[0] in nombres_cult],
                 "usos": [u for u in ley.get("usos", []) if u[0] not in nombres_cult and u[2] is not None],
                 "asentamientos": sorted(pobs, key=lambda a: -a["poblacion"]),
+                "bancos": self.bancos_foto() if hasattr(self, "bancos_foto") else [],
+                "salidas": [{"nombre": p_["nombre"], "tipo": p_.get("tipo", "parada"),
+                             "carga_t": round(float(getattr(self, "_carga_puerta", {}).get(q_, 0.0)), 1)}
+                            for q_, p_ in enumerate(self.puertas)],
+                "credito": {"bancos": round(sum(getattr(h, "deuda", 0.0) for h in hs if str(getattr(h, "acreedor", "") or "").startswith("b")), 1),
+                            "prestamistas": round(sum(getattr(h, "deuda", 0.0) for h in hs if str(getattr(h, "acreedor", "") or "").startswith("h")), 1),
+                            "afuera": round(sum(getattr(h, "deuda", 0.0) for h in hs if str(getattr(h, "acreedor", "") or "x").startswith("x")), 1),
+                            "ahorro": round(sum(getattr(h, "ahorro", 0.0) for h in hs), 1)},
                 "eventos": [{"semana": e["semana"], "tipo": e["tipo"], "perdida": e.get("perdida", 0), "muertos": e.get("muertos", 0)}
                             for e in getattr(self, "eventos", [])][-400:]}
 

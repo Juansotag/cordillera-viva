@@ -97,7 +97,8 @@
     const terr = TB.aid === "territorio";
     const kpis = terr
       ? [["poblacion", "Población", "personas"], ["hambre_pct", "Hogares con hambre", "%"], ["ingreso_pc", "Ingreso por persona", "$/año"],
-         ["gini", "Desigualdad (Gini)", "0-1"], ["pae", "Pérdida anual esperada", "$"], ["km_caminos", "Km de caminos", "km"]]
+         ["gini", "Desigualdad (Gini)", "0-1"], ["pae", "Pérdida anual esperada", "$"], ["km_caminos", "Km de caminos", "km"],
+         ["depositos", "Depósitos en los bancos", "$"], ["tasa_prestamo", "Tasa de los préstamos", "% anual"]]
       : [["poblacion", "Población", "personas"], ["hogares", "Hogares", ""], ["hambre_pct", "Hogares con hambre", "%"],
          ["ingreso_pc", "Ingreso por persona", "$/semana"], ["ha_cultivo", "Cultivos", "ha"], ["reses", "Reses", "cabezas"]];
     const paneles = [
@@ -107,6 +108,10 @@
       ["cultivos", "Cultivos hoy (ha)" + (terr ? "" : " · todo el territorio"), 4], ["medios", "De qué viven los hogares hoy", 4], ["asent", "Población por asentamiento hoy", 4],
       ["piramide", "Pirámide de edades hoy", 4], ["riqueza", "Dinero por hogar hoy", 4], ["lorenz", "Desigualdad hoy (curva de Lorenz)", 4],
       ["muertes", "Muertes por causa, por década" + (terr ? "" : " · todo el territorio"), 6], ["fincas", "Tamaño de las fincas hoy", 3], ["costo", "Costo de llevar 1 kg a la puerta hoy", 3],
+      ["dinero", "Dinero y crédito" + (terr ? "" : " · todo el territorio"), 6], ["tasas", "Tasas de interés" + (terr ? "" : " · todo el territorio"), 6],
+      ["multiplicador", "Multiplicador del dinero" + (terr ? "" : " · todo el territorio"), 4], ["bancos", "Bancos hoy: depósitos y préstamos", 4],
+      ["salidas", "Salidas al mundo hoy: carga (t/año)", 4],
+      ["oficios", "De qué viven, en el tiempo" + (terr ? "" : " · todo el territorio"), 6], ["fletes", "Transporte: flete y carga" + (terr ? "" : " · todo el territorio"), 6],
       ["eventos", "Desastres: cuándo, qué y cuánto costaron" + (terr ? "" : " · todo el territorio"), 12]];
     c.innerHTML = `<div class="tb-rejilla">${paneles.map(([id, t, w]) => id === "kpi"
       ? `<div class="tb-kpis" style="grid-column: span ${w}">${kpis.map(([k, n]) => `<div class="tb-kpi" data-k="${k}"><span class="e">${esc(n)}</span><span class="v"></span><span class="d"></span><canvas></canvas></div>`).join("")}</div>`
@@ -156,6 +161,45 @@
     histograma(cv("fincas"), (F.fincas_ha || []).filter(x => x > 0), { u: "ha", color: CAT[2] });
     histograma(cv("costo"), F.costo_puerta || [], { u: "$/kg", color: CAT[3] });
     eventos(cv("eventos"), (F.eventos || []).filter(e => e.semana / 52 >= TB.desde && e.semana / 52 <= TB.hasta + 1), ley("eventos"));
+    // dinero, crédito y bancos (fase 8)
+    const hay = id => (TB.D.valores[id] || []).some(v => v);
+    if (hay("efectivo") || hay("depositos")) {
+      lineas(cv("dinero"), [["efectivo", "Efectivo", CAT[0]], ["depositos", "Depósitos", CAT[2]], ["prestamos_bancos", "Préstamos de los bancos", CAT[1]],
+                            ["prestamos_informales", "Préstamos de los prestamistas", CAT[3]], ["deuda_hogares", "Deuda total de los hogares", CAT[7]]]
+        .map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "$" })), { ley: ley("dinero") });
+      lineas(cv("tasas"), [["tasa_referencia", "Referencia (banco central)", GRIS], ["tasa_prestamo", "Préstamos bancarios", CAT[1]],
+                           ["tasa_deposito", "Depósitos", CAT[2]], ["tasa_prestamistas", "Prestamistas", CAT[3]]]
+        .map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "% anual" })), { ley: ley("tasas") });
+      lineas(cv("multiplicador"), [{ nombre: "Del modelo", ...serie("multiplicador"), color: CAT[0], u: "×" },
+                                   { nombre: "Teórico: (1 + c) / (c + encaje)", ...serie("multiplicador_teorico"), color: GRIS, u: "×" }], { ley: ley("multiplicador") });
+    } else ["dinero", "tasas", "multiplicador"].forEach(id => vacio(cv(id), "Todavía no hay crédito ni bancos"));
+    const bs = F.bancos || [];
+    if (bs.length) barrasApiladasH(cv("bancos"), bs.map(b => ({ nombre: b.nombre, partes: [["Depósitos", b.depositos, CAT[2]], ["Préstamos", b.prestamos, CAT[1]], ["Capital", Math.max(0, b.capital), CAT[6]]],
+      nota: `préstamo ${nf(b.tasa_prestamo, 1)} % · depósito ${nf(b.tasa_deposito, 1)} %` })), ley("bancos"), "$");
+    else vacio(cv("bancos"), "No hay bancos abiertos");
+    const sl = F.salidas || [];
+    barrasH(cv("salidas"), sl.map(x => ({ nombre: x.nombre, valor: x.carga_t })), "t/año");
+    lineas(cv("oficios"), [["mineros", "Mineros", CAT[3]], ["pescadores", "Pescadores", CAT[0]], ["arrieros", "Arrieros", CAT[1]], ["prestamistas", "Prestamistas", CAT[6]]]
+      .map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "hogares" })), { ley: ley("oficios") });
+    lineas(cv("fletes"), [{ nombre: "Factor del flete (× referencia)", ...serie("factor_flete"), color: CAT[1], u: "×" },
+                          { nombre: "Costo medio a la puerta ($/kg × 100)", t: serie("costo_puerta_medio").t, v: serie("costo_puerta_medio").v.map(v => 100 * v), color: CAT[0], u: "¢/kg" }], { ley: ley("fletes") });
+  }
+  function vacio(cv, txt) { const { g, W, H } = lienzo(cv); g.fillStyle = GRIS; g.textAlign = "center"; g.fillText(txt, W / 2, H / 2); }
+  // barras horizontales apiladas: una fila por ítem, con sus partes y una nota a la derecha
+  function barrasApiladasH(cv, items, el, u) {
+    const { g, W, H } = lienzo(cv);
+    const tot = items.map(it => it.partes.reduce((a, p) => a + Math.max(0, p[1]), 0)), hi = Math.max(...tot, 1);
+    const pad = { l: 120, r: 10, t: 6, b: 6 }, fila = Math.min(30, (H - pad.t - pad.b) / Math.max(items.length, 1));
+    items.forEach((it, k) => {
+      const y = pad.t + k * fila; let x = pad.l;
+      g.fillStyle = TINTA; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(it.nombre.length > 20 ? it.nombre.slice(0, 19) + "…" : it.nombre, pad.l - 6, y + fila * 0.4);
+      for (const [, v, col] of it.partes) { const w = Math.max(0, v) / hi * (W - pad.l - pad.r); g.fillStyle = col; g.fillRect(x, y + 2, w, fila * 0.55); x += w; }
+      g.fillStyle = GRIS; g.textAlign = "left"; g.font = "9.5px Archivo, sans-serif"; g.fillText(it.nota || "", pad.l, y + fila * 0.85); g.font = "10.5px Archivo, sans-serif";
+    });
+    leyenda(el, (items[0] || { partes: [] }).partes.map(p => [p[0], p[2], null]));
+    cv.onmousemove = e => { const r = cv.getBoundingClientRect(), k = Math.floor((e.clientY - r.top - pad.t) / fila), it = items[k];
+      if (!it) { tip(null); return; } tip(e, `<b>${esc(it.nombre)}</b>` + it.partes.map(p => `<div><i style="background:${p[2]}"></i>${esc(p[0])} <b>${nf(p[1], 0)}</b> ${esc(u)}</div>`).join("") + `<div>${esc(it.nota || "")}</div>`); };
+    cv.onmouseleave = () => tip(null);
   }
 
   // ------------------------------------------------------------ utilidades de dibujo
@@ -239,7 +283,7 @@
     leyenda(el, ss.map(s => [s.nombre, s.color, null]));
     cv.onmousemove = e => { const r = cv.getBoundingClientRect(), hx = e.clientX - r.left; if (hx < pad.l || hx > W - pad.r) return; dib(hx);
       const tx = t[0] + (hx - pad.l) / (W - pad.l - pad.r) * (t.at(-1) - t[0]); let k = 0, d = 1e9; t.forEach((x, i) => { if (Math.abs(x - tx) < d) { d = Math.abs(x - tx); k = i; } });
-      tip(e, `<b>Año ${t[k]}</b>` + ss.slice().reverse().map(s => `<div><i style="background:${s.color}"></i>${esc(s.nombre)} <b>${nf(s.v[k], 0)}</b> ha (${nf(100 * s.v[k] / Math.max(tot[k], 1e-9), 0)} %)</div>`).join("")); };
+      tip(e, `<b>Año ${t[k]}</b>` + ss.slice().reverse().map(s => `<div><i style="background:${s.color}"></i>${esc(s.nombre)} <b>${nf(s.v[k], 0)}</b> ${esc(s.u || "ha")} (${nf(100 * s.v[k] / Math.max(tot[k], 1e-9), 0)} %)</div>`).join("")); };
     cv.onmouseleave = () => { dib(null); tip(null); };
   }
 

@@ -42,8 +42,8 @@
           <p class="nota">El territorio empieza vacío. Por la puerta llegan las primeras familias; desde ahí todo pasa solo. Tú solo avanzas o paras el tiempo.</p>
           <label class="fila">Nombre <input id="ter-f-nombre" maxlength="80" placeholder="Partida"></label>
           <label class="fila">Familias que llegan primero <input id="ter-f-colonos" type="number" min="1" max="200" value="8"></label>
-          <label class="fila">Puerta <select id="ter-f-tipo"><option value="parada">Parada de mulas</option><option value="estacion">Estación de tren</option></select></label>
-          <p class="nota" id="ter-f-puerta-txt">La puerta va cerca del punto más bajo y accesible del borde, en tierra firme a unos 100 m adentro.</p>
+          <label class="fila">Puerta <select id="ter-f-tipo"><option value="auto">La mejor salida del mapa</option><option value="puerto">Puerto (marítimo o fluvial)</option><option value="parada">Parada de mulas</option><option value="terminal">Terminal terrestre</option><option value="estacion">Estación de tren</option></select></label>
+          <p class="nota" id="ter-f-puerta-txt">La puerta va en la mejor salida del mapa: un puerto si hay mar o río navegable, o la tierra del borde más baja y plana.</p>
           <button class="boton claro peque" id="ter-f-puerta">Marcar la puerta en el mapa</button>
           <label class="fila">Precios de afuera <select id="ter-f-precios"><option value="volatil">Con altibajos fuertes</option><option value="estable">Más estables</option></select></label>
           <label class="fila">Cambio climático <select id="ter-f-clima"><option value="1">+3 °C en 100 años</option><option value="0.5">+1,5 °C en 100 años</option><option value="1.5">+4,5 °C en 100 años</option><option value="0">Sin cambio climático</option></select></label>
@@ -144,7 +144,7 @@
     q("ter-f-msg").textContent = "Preparando el territorio (árboles, suelos, rutas)…"; q("ter-f-crear").disabled = true;
     try {
       const j = await api("/partidas", post(d));
-      q("ter-f-msg").textContent = ""; TER.puerta = null; q("ter-f-puerta-txt").textContent = "La puerta va cerca del punto más bajo y accesible del borde, en tierra firme a unos 100 m adentro.";
+      q("ter-f-msg").textContent = ""; TER.puerta = null; q("ter-f-puerta-txt").textContent = "La puerta va en la mejor salida del mapa: un puerto si hay mar o río navegable, o la tierra del borde más baja y plana.";
       await abrir(j.pid);
     } catch (e) { q("ter-f-msg").textContent = e.message; }
     q("ter-f-crear").disabled = false;

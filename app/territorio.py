@@ -25,6 +25,8 @@ import territorio3 as T3
 import territorio4 as T4
 import territorio5 as T5
 import territorio6 as T6
+import territorio7 as T7
+import territorio8 as T8
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SEM_ANIO = 52
@@ -105,7 +107,7 @@ class Hogar:
     __slots__ = ("id", "apellido", "miembros", "dinero", "despensa", "casa", "lotes", "reses", "mulas", "herr_sem",
                  "semilla", "fertil", "bienestar", "sem_mal", "llego", "mercado", "arriero", "ingreso_sem", "comida_ratio",
                  "padres", "hijos_hogares", "libre", "contratado", "historia", "fundador", "vivo", "serv", "minero",
-                 "carga_m", "carga_g", "espera_lote", "gallinas", "cerdos", "cerdo_sem", "deuda", "mora", "pescador")
+                 "carga_m", "carga_g", "espera_lote", "gallinas", "cerdos", "cerdo_sem", "deuda", "mora", "pescador", "ahorro", "banco", "acreedor", "tasa", "presta")
 
     def __init__(self, id_, apellido, semana):
         self.id, self.apellido = id_, apellido
@@ -139,9 +141,14 @@ class Hogar:
         self.deuda = 0.0
         self.mora = 0
         self.pescador = False
+        self.ahorro = 0.0
+        self.banco = None
+        self.acreedor = None
+        self.tasa = 0.0
+        self.presta = False
 
 
-class Partida(T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
+class Partida(T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
     """Estado completo de una partida. Se avanza con paso(); todo lo aleatorio sale de self.rng (repetible)."""
     _ESTACION = ESTACION
 
@@ -185,6 +192,8 @@ class Partida(T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         self._preparar_orillas(tr)
         self._catalogo_series()
         self._init_fase6()
+        self._init_fase7()
+        self._init_fase8()
         self._puertas_iniciales()
         self._recalcular_transporte()
         if hasattr(self, "_pedir_acceso"):              # la vía que une la puerta con el mundo de afuera
@@ -395,6 +404,16 @@ class Partida(T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
     def _puertas_iniciales(self):
         self.puertas = []
         px, py = self.form.get("puerta_x"), self.form.get("puerta_y")
+        if (px is None or py is None) and hasattr(self, "_elegir_puerta_inicial"):
+            # fase 7: la mejor salida del mapa (puerto si hay mar o río navegable, o la tierra del borde más baja y plana)
+            el = self._elegir_puerta_inicial()
+            if el is not None:
+                i, j, tipo, E = el
+                nom = self._nombre_lugar(i, j, puerta=True)
+                self.puertas.append({"id": 0, "i": int(i), "j": int(j), "x": (j + 0.5) * self.dx / 1000,
+                                     "y": (i + 0.5) * self.dx / 1000, "tipo": tipo,
+                                     "nombre": f"{T7.TIPOS_PUERTA[tipo]} de {nom}", "lugar": nom, "E": float(E)})
+                return
         if px is not None and py is not None:
             i = int(np.clip(float(py) * 1000 / self.dx, 0, self.ny - 1))
             j = int(np.clip(float(px) * 1000 / self.dx, 0, self.nx - 1))
@@ -423,10 +442,16 @@ class Partida(T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         if not puerto:
             i, j = self._puerta_adentro(int(i), int(j))
         tipo = str(self.form.get("tipo_puerta", "parada"))
-        base = "Puerto" if puerto else "Estación" if tipo == "estacion" else "Parada de mulas"
+        if tipo not in ("parada", "terminal", "estacion"):
+            tipo = "parada"
+        if puerto:
+            tipo = "puerto_mar"
+        base = T7.TIPOS_PUERTA.get(tipo, "Parada de mulas")
         nom = self._nombre_lugar(i, j, puerta=True)
         self.puertas.append({"id": 0, "i": int(i), "j": int(j), "x": (j + 0.5) * self.dx / 1000, "y": (i + 0.5) * self.dx / 1000,
                              "tipo": tipo, "nombre": f"{base} de {nom}", "lugar": nom})
+        if hasattr(self, "_E_de_punto"):
+            self.puertas[-1]["E"] = self._E_de_punto(int(i), int(j), tipo)
 
     def _puerta_adentro(self, i, j):
         """La puerta no va en el borde mismo (ahí el relieve cae en despeñadero y ningún camino llega): va en la tierra
@@ -610,6 +635,8 @@ class Partida(T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         """Celda para una casa nueva. Sin radio: la mejor zona de colonización de todo el mapa (frontera), con algo de
         azar. Con radio: cerca de 'cerca_de' (los padres)."""
         score = self._atractivo()
+        if radio_km is None and hasattr(self, "_peso_entrada"):
+            score = score * self._peso_entrada()            # la colonización entra por la puerta (fase 7)
         if radio_km is not None and cerca_de is not None:
             ci, cj = divmod(int(cerca_de), self.nx)
             yy, xx = np.mgrid[0:self.nyc, 0:self.nxc]
@@ -952,6 +979,7 @@ class Partida(T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
             self._urbano_mes()
             self._trafico_mes()
             self._mes_fase6()
+            self._mes_fase8()
             self._estado_mes()
             self._plagas_mes()
             self._epidemias_mes()
@@ -1171,7 +1199,7 @@ class Partida(T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         precio_res = self.p_ext["ganado"] * (1 + self.E["mercado"]["margen_importacion"])
         cultivado = sum(self.lotes[l].ha for l in h.lotes if self.lotes[l].estado == "cultivo")
         # con crédito (fase 6): cuenta también lo que le prestarían, con la finca y el ganado de garantía
-        cupo = self._cupo(h)
+        cupo = self._cupo(h) + getattr(h, "ahorro", 0.0)          # lo que le prestarían más sus ahorros en el banco
         if h.dinero + cupo > 3 * precio_res and not tumbando and cultivado >= 0.5 and self.semana - h.llego > 52:
             pot = sum(self.lotes[l].ha for l in h.lotes if self.lotes[l].estado == "potrero")
             if pot * self.E["potrero"]["reses_ha"] <= h.reses + 1:
@@ -1664,7 +1692,7 @@ class Partida(T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
             self.sig_asent += 1
             self.asentamientos.append(a)
             centros.append((pi_ // self.fc, pj_ // self.fc, a))
-            txt = f"Junto a la {pu['nombre']} nace el caserío de {nombre}: tiendas, bodegas y una posada para los que llegan."
+            txt = f"Junto {T7.al_de(pu['nombre'], 'a')} nace el caserío de {nombre}: tiendas, bodegas y una posada para los que llegan."
             a["historia"].append((self.semana, txt))
             self._noticia("asentamiento", txt, *self._xy(pi_ * self.nx + pj_))
             cambio = True
@@ -1813,6 +1841,7 @@ class Partida(T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         self._anio_fase2()
         self._anio_arboles()
         self._anio_fase4()
+        self._anio_fase7()
         self._aptitudes()
         anio = (self.semana + 1) // SEM_ANIO
         pob = sum(1 for v in self.p_vivo if v)
@@ -1977,6 +2006,8 @@ class Partida(T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         self._registrar_fase3(put)
         self._registrar_fase4(put)
         self._registrar_fase6(put)
+        self._registrar_fase7(put)
+        self._registrar_fase8(put)
 
     # ------------------------------------------------------------------ vistas para la página
     def resumen(self):

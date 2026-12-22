@@ -442,7 +442,8 @@ class Fase2:
 
     def _puertas_y_tren(self):
         """Una segunda puerta para los pueblos lejanos y, con mucha carga de exportación, el tren entre dos puertas."""
-        if self.municipio and len(self.puertas) == 1 and self.municipio["tesoro"] > 600:
+        # (con la fase 7 las salidas nuevas las decide _salida_por_tierra y _puerto_exterior, con su cuenta de ahorro)
+        if not hasattr(self, "salidas_v") and self.municipio and len(self.puertas) == 1 and self.municipio["tesoro"] > 600:
             lejos = [a for a in self.asentamientos if a["vivo"] and a["nivel"] >= 2]
             if lejos:
                 cs = [self._c(a["i"] * self.nx + a["j"]) for a in lejos]

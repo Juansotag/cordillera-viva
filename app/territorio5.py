@@ -14,6 +14,7 @@ import math
 
 import numpy as np
 
+from territorio7 import al_de
 from territorio2 import NIVELES_CAMINO, VIA_DE_NIVEL, FACTOR_CAMINO, UMBRAL_CAMINO, COSTO_KM, SEM, _miles
 
 SENDERO_MAX_M = 1500.0          # más lejos del camino, la casa sale por el monte
@@ -291,6 +292,11 @@ class Fase5:
                 B += [np.array([v, u])]
                 W += [np.array([w, w])]
                 dueño += [(tid, u, v, km), (tid, v, u, km)]
+        for u, v, w in (self._aristas_extra() if hasattr(self, "_aristas_extra") else []):    # muelles (fase 7)
+            A += [np.array([u, v])]
+            B += [np.array([v, u])]
+            W += [np.array([w, w])]
+            dueño += [(None, u, v, 0.0), (None, v, u, 0.0)]
         A, B, W = np.concatenate(A), np.concatenate(B), np.concatenate(W)
         # entre las mismas dos celdas, el más barato
         orden = np.lexsort((W, B, A))
@@ -302,7 +308,8 @@ class Fase5:
         self._arista_tramo = {}
         for q in np.nonzero(orig >= n_monte)[0]:
             tid, u, v, km = dueño[int(orig[q]) - n_monte]
-            self._arista_tramo[(u, v)] = (tid, km)
+            if tid is not None:
+                self._arista_tramo[(u, v)] = (tid, km)
         A, B, W = A[prim], B[prim], W[prim]
         G = coo_matrix((W, (A, B)), shape=(ny * nx, ny * nx)).tocsr()
         self._G = G
@@ -316,7 +323,9 @@ class Fase5:
         tarifa = self._tarifa()
         self.km_mercado = D
         npu = len(self.puertas)
-        self.c_puerta = np.minimum.reduce([D[q].reshape(ny, nx) for q in range(npu)]) * tarifa if npu > 1 else D[0].reshape(ny, nx) * tarifa
+        # cada salida suma lo que cuesta de más (o de menos) su viaje de afuera frente a la primera (fase 7)
+        dE = [self._dE(q) if hasattr(self, "_dE") else 0.0 for q in range(npu)]
+        self.c_puerta = np.maximum(0.0, np.minimum.reduce([D[q].reshape(ny, nx) + dE[q] for q in range(npu)])) * tarifa
         self.mercado_de = np.argmin(D, axis=0).reshape(ny, nx)
         self.c_mercado = D.min(axis=0).reshape(ny, nx) * tarifa
         previos = {(m["tipo"], m["ref"]): m for m in getattr(self, "mercados", [])}
@@ -608,21 +617,40 @@ class Fase5:
         mer = self.mercado_de.ravel()
         n_p = len(self.puertas)
 
+        agua_c0 = getattr(self, "_agua_c", None)
+        pares = {}
+
         def caminar(c, m, kg):
             pr = self.pred[m]
             guard = 0
+            entra = None
             while guard < 2000:
                 p = pr[c]
                 if p < 0:
                     break
                 flujo[(int(c), int(p))] = flujo.get((int(c), int(p)), 0.0) + kg
+                if agua_c0 is not None:                   # dónde la carga se embarca y se desembarca (para los muelles)
+                    if not agua_c0[c] and agua_c0[p]:
+                        entra = int(c)
+                    elif agua_c0[c] and not agua_c0[p] and entra is not None:
+                        k_ = (min(entra, int(p)), max(entra, int(p)))
+                        pares[k_] = pares.get(k_, 0.0) + kg / 1000
+                        entra = None
                 c = p
                 guard += 1
         for c in np.nonzero(cm > 1)[0]:
             caminar(int(c), int(mer[c]), cm[c])
+        dE = [self._dE(k) if hasattr(self, "_dE") else 0.0 for k in range(n_p)]
+        carga_p = {}
         for c in np.nonzero(cg > 1)[0]:
-            q = int(np.argmin([self.km_mercado[k, c] for k in range(n_p)]))
+            q = int(np.argmin([self.km_mercado[k, c] + dE[k] for k in range(n_p)]))
+            carga_p[q] = carga_p.get(q, 0.0) + cg[c] / 1000
             caminar(int(c), q, cg[c])
+        self._cg = cg                                     # carga con el exterior por celda (kg/año), para las salidas
+        self._carga_puerta = carga_p
+        viejos = getattr(self, "_pares_canoa", {})
+        self._pares_canoa = {k: 0.7 * viejos.get(k, 0.0) + 0.3 * pares.get(k, 0.0) for k in set(viejos) | set(pares)
+                             if 0.7 * viejos.get(k, 0.0) + 0.3 * pares.get(k, 0.0) > 0.5}
         # tráfico de cada camino (t/año, promedio de sus aristas pesado por su largo) y carga por el monte
         suma = {}
         monte = {}
@@ -868,6 +896,9 @@ class Fase5:
             self._red_cambio(xy)
             self._recalcular_transporte()
             return
+        if tipo == "salida":                            # camino de una salida nueva (fase 7)
+            self._abrir_camino_salida(job, xy, r)
+            return
         if tipo == "fomento":                           # camino del municipio: queda abierto de una vez (fase 6)
             self._abrir_fomento(job, xy, r)
             return
@@ -893,6 +924,8 @@ class Fase5:
         if any(j.get("tipo") == "acceso" for j in getattr(self, "trazos_pendientes", [])):
             return
         pu = self.puertas[0]
+        if str(pu.get("tipo", "")).startswith("puerto"):
+            return                                        # al puerto se llega por el agua
         i0, j0 = int(pu["i"]), int(pu["j"])
         tierra = (self.uso != AGUA_U) & (self.uso != ROCA_U)
         b = max(1, self._borde_celdas())
@@ -919,9 +952,11 @@ class Fase5:
         if d[q] < 2:                                      # la puerta ya está en el borde, o es el puerto en la costa
             return
         tren = pu.get("tipo") == "estacion" and not isla
+        terminal = pu.get("tipo") == "terminal" and not isla
         dest = [round(float(jj[q] + 0.5) * self.dx / 1000, 4), round(float(ii[q] + 0.5) * self.dx / 1000, 4)]
         job = {"clave": "acceso", "tipo": "acceso", "origen": [round(pu["x"], 4), round(pu["y"], 4)], "destino": dest,
-               "nivel": 4 if tren else 2, "nombre": ("ferrocarril de " if tren else "camino real de ") + pu.get("lugar", ""),
+               "nivel": 4 if tren else 3 if terminal else 2,
+               "nombre": ("ferrocarril de " if tren else "carretera de " if terminal else "camino real de ") + pu.get("lugar", ""),
                "zona": [pu["x"], pu["y"]], "aporta": [], "tren": tren, "puerto": isla}
         if tren:
             job["via"] = VIA_TREN
@@ -941,11 +976,14 @@ class Fase5:
         if job.get("puerto"):
             self.muelle = {"x": x, "y": y, "nombre": f"Muelle de {self.puertas[0].get('lugar', '')}".strip()}
             self._noticia("caminos", f"Un {('ferrocarril' if tren else 'camino de herradura')} de {_miles(t['largo_km'], 1)} km une "
-                                     f"la {self.puertas[0]['nombre']} con el muelle, donde atracan los barcos que traen y llevan todo.", x, y)
+                                     f"{al_de(self.puertas[0]['nombre'], '')} con el muelle, donde atracan los barcos que traen y llevan todo.", x, y)
         else:
-            self._noticia("caminos", (f"El ferrocarril llega a la {self.puertas[0]['nombre']} desde afuera: {_miles(t['largo_km'], 1)} km de "
+            self._noticia("caminos", (f"El ferrocarril llega {al_de(self.puertas[0]['nombre'], 'a')} desde afuera: {_miles(t['largo_km'], 1)} km de "
                                       "línea hasta el borde del territorio." if tren else
-                                      f"El camino real que trae a los colonos llega a la {self.puertas[0]['nombre']}: "
+                                      f"La carretera por donde llegan los buses y camiones {al_de(self.puertas[0]['nombre'], 'a')}: "
+                                      f"{_miles(t['largo_km'], 1)} km carreteables hasta el borde del territorio."
+                                      if self.puertas[0].get("tipo") == "terminal" else
+                                      f"El camino real que trae a los colonos llega {al_de(self.puertas[0]['nombre'], 'a')}: "
                                       f"{_miles(t['largo_km'], 1)} km de camino de herradura hasta el borde del territorio."), x, y)
         self._soldar_puntas(nid)
         self._red_cambio(xy)

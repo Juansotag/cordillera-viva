@@ -305,7 +305,7 @@ class Fase6:
             return
         d = M.get("deuda", 0.0)
         if d > 0.01:
-            interes = d * TASA_MUNI
+            interes = d * self._tasa_muni_mes()
             cuota = min(d + interes, interes + AMORT_MUNI * d)
             paga = min(cuota, max(0.0, M["tesoro"] - 50))
             M["tesoro"] -= paga
@@ -313,6 +313,7 @@ class Fase6:
             self._sumar("gasto_municipal", paga)
             M["deuda"] = max(0.0, d + interes - paga)
             self._sumar6("intereses_muni", min(paga, interes))
+            self._pago_muni(paga, min(paga, interes))
         rec = float(sum(self.series.get("recaudo", [])[-52:]))
         cupo = CUPO_MUNI * rec - M.get("deuda", 0.0)
         if cupo < 100 or not hasattr(self, "_candidatos_mejora"):
@@ -328,9 +329,7 @@ class Fase6:
         if self._ahorro_mejora(t, n) * PAGO_SOLO_MUNI < costo:
             return
         monto = costo - disp + 10
-        M["deuda"] = M.get("deuda", 0.0) + monto
-        M["tesoro"] += monto
-        self._sumar6("prestado_muni", monto)
+        self._prestamo_muni(monto)
         g = self._mejorar_caminos(costo + 0.5)           # la obra arranca de una vez (la plata no se va en otra cosa)
         M["tesoro"] -= g
         M["gasto_anio"] = M.get("gasto_anio", 0.0) + g
@@ -339,6 +338,19 @@ class Fase6:
         self._noticia("estado", f"El municipio pide un préstamo de ${_miles(monto)} para llevar "
                                 f"{t.get('nombre') or 'un camino'} a {NIVELES_CAMINO[n]}: se paga con lo que ahorran "
                                 f"los que lo usan.", x, y)
+
+    # ganchos del crédito del municipio (la fase 8 los cambia: le presta la caja del Estado, a la tasa del mercado)
+    def _tasa_muni_mes(self):
+        return TASA_MUNI
+
+    def _prestamo_muni(self, monto):
+        M = self.municipio
+        M["deuda"] = M.get("deuda", 0.0) + monto
+        M["tesoro"] += monto
+        self._sumar6("prestado_muni", monto)
+
+    def _pago_muni(self, paga, interes):
+        return None
 
     # ------------------------------------------------------------------ caminos de fomento
     def _fomento(self):
@@ -401,9 +413,7 @@ class Fase6:
         costo = jornales * self.salario + materiales
         falta = costo - max(0.0, M["tesoro"] - 100)
         if falta > 0:
-            M["deuda"] = M.get("deuda", 0.0) + falta
-            M["tesoro"] += falta
-            self._sumar6("prestado_muni", falta)
+            self._prestamo_muni(falta)
         M["tesoro"] -= costo
         M["gasto_anio"] = M.get("gasto_anio", 0.0) + costo
         self._sumar("gasto_municipal", costo)

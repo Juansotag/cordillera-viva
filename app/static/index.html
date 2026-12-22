@@ -968,8 +968,8 @@ dialog .acciones { justify-content: flex-end; }
       <p>Las partidas grandes pesan mucho en disco (un mapa de 40 × 20 km puede pasar de 800 MB) y tardan minutos en cargar la primera vez que se abren después de reiniciar el programa. Mientras carga, las demás consultas esperan esa misma carga.</p>
 
       <h2 id="g-pob-puerta">La puerta, el borde y la frontera</h2>
-      <p>Toda la gente y todo lo que se compra afuera entra por la <b>puerta</b>: una parada de mulas o una estación de tren, a unos 100 m del borde, en tierra firme. Si el borde entero es mar (una isla), la puerta es un <b>puerto</b> en la costa más cercana al borde. Junto a cada puerta nace desde el comienzo un caserío con tiendas, bodegas y posada, que no desaparece aunque tenga poca gente.</p>
-      <p>La puerta no es un punto aislado: una <b>vía de acceso</b> la une con el mundo de afuera desde el comienzo. Con parada de mulas es un camino de herradura; con estación, un ferrocarril. Va de la puerta al borde del mapa, por el punto del borde más cercano que no sea un despeñadero. En una isla va hasta la costa más cercana y termina en un <b>muelle</b>, salvo que la puerta ya sea el puerto. La traza el mismo buscador de rutas que los demás caminos, queda abierta de una vez y la mantiene la Nación, así que no se deteriora ni le cuesta al municipio.</p>
+      <p>Toda la gente y todo lo que se compra afuera entra por la <b>puerta</b>. Hay cinco clases: <b>parada de mulas</b>, <b>terminal terrestre</b> (buses y camiones), <b>estación del tren</b>, <b>puerto marítimo</b> y <b>puerto fluvial</b>. Al crear la partida se puede escoger la clase, o dejar que el simulador ponga la puerta en la mejor salida del mapa (ver «Infraestructura a fondo: salidas, puertos y navegación»): un puerto si el mar o un río navegable salen del mapa, o la tierra del borde más baja y plana. Las puertas de tierra van a unos 100 m del borde, en tierra firme; los puertos, en la orilla. Junto a cada puerta nace desde el comienzo un caserío con tiendas, bodegas y posada, que no desaparece aunque tenga poca gente.</p>
+      <p>La puerta no es un punto aislado: una <b>vía de acceso</b> la une con el mundo de afuera desde el comienzo. Con parada de mulas es un camino de herradura; con terminal, una carretera; con estación, un ferrocarril. Va de la puerta al borde del mapa, por el punto del borde más cercano que no sea un despeñadero. Al puerto se llega por el agua, sin vía. La traza el mismo buscador de rutas que los demás caminos, queda abierta de una vez y la mantiene la Nación, así que no se deteriora ni le cuesta al municipio. Cada puerta tiene su edificio en la vista 3D.</p>
       <p>El relieve puede caer en despeñadero junto al borde del mapa, así que se reserva una franja de solo 20 m (una o dos celdas) donde no se construye. Lo empinado ya lo descartan los filtros de pendiente de casas y lotes.</p>
       <p>La <b>frontera</b> es la fracción de tierra todavía libre (monte, rastrojo o terreno abierto, sin dueño) donde algo se puede sembrar o poner potrero: una celda cuenta solo si algún cultivo o el pasto tiene ahí una aptitud mayor que 0,15. El páramo helado o la roca no son frontera aunque estén vacíos.</p>
 
@@ -978,7 +978,9 @@ dialog .acciones { justify-content: flex-end; }
       <span class="ecuacion">n = Poisson(0,6 · min(1, F/0,2) · voz) + Poisson(2,5 · atr)</span>
       <span class="ecuacion">atr = clip(4·(B̄ − 0,55), 0, 1,5) · min(1, (F/0,6)<sup>1,5</sup>),    voz = clip((B̄ − 0,35)/0,25, 0, 1)</span>
       <p>F es la frontera y B̄ el bienestar medio de las familias que ya viven ahí. El primer término es un goteo mínimo que se apaga cuando la tierra útil se acaba o cuando a los que están les va mal (la noticia corre). El segundo es la ola que llega cuando el territorio tiene fama de bueno y todavía hay tierra.</p>
-      <p>Cada familia llega con dos a cuatro hijos como máximo, una despensa de 120 kg de maíz más 25 kg por persona, algo de fríjol y panela, y una plata que sigue una distribución log-normal con mediana de $55. Se instala en el mejor sitio libre que encuentra, según la aptitud del suelo, el acceso al mercado y la vecindad.</p>
+      <p>Cada familia llega con dos a cuatro hijos como máximo, una despensa de 120 kg de maíz más 25 kg por persona, algo de fríjol y panela, y una plata que sigue una distribución log-normal con mediana de $55. Se instala en el mejor sitio libre que encuentra, según la aptitud del suelo, el acceso al mercado y la vecindad, pero <b>la colonización entra por la puerta</b>: el peso de cada sitio se multiplica por un factor que cae con el costo de viaje desde la puerta más cercana:</p>
+      <div class="ecuacion">peso = atractivo · e<sup>−costo de viaje desde la puerta / alcance</sup>,&nbsp;&nbsp; alcance = 6 + 1,2 · años + 0,5 · km de caminos (km equivalentes, hasta 80)</div>
+      <p>Al principio el alcance es corto (6 km equivalentes, uno o dos kilómetros de monte de ladera), así que las primeras casas se agrupan cerca de la entrada; con los años y con los caminos la gente se aleja, y el frente de colonización avanza a lo largo de la red. Un sitio a la distancia del alcance pesa un 37 % de lo que pesaría junto a la puerta; al doble, un 14 %.</p>
       <p>Una familia se va cuando su bienestar pasa más de 26 semanas por debajo de 0,42: desde ese momento, cada semana tiene un 15 % de probabilidad de irse, y su tierra queda en rastrojo. La mayoría de la gente que sale de un territorio malo se va: muere poca.</p>
 
       <h2 id="g-pob-comida">Comer, salud y bienestar</h2>
@@ -1231,16 +1233,46 @@ dialog .acciones { justify-content: flex-end; }
       <p>Los candidatos se ordenan por lo que ahorran los usuarios en fletes por cada peso de la obra (abajo) y se mejoran en ese orden mientras alcance la plata. El camino mejorado se vuelve a trazar con las reglas de su nivel (herradura hasta 18 %, carreteable hasta 14 %, curvas más amplias), así que puede tomar otra ruta: si va casi por el mismo sitio (a menos de 150 m) el viejo se borra; si no, queda de atajo con nivel de trocha.</p>
       <p><b>¿La regla tiene sentido económico?</b> Una trocha de 3 km con 15 % de pendiente y 100 t/año que pasa a herradura cuesta 120 · 3 · 1,3 = $468, más $30 al año de mantenimiento. A los usuarios les ahorra 100.000 kg · 3 km · (0,55 − 0,35) · (1 + 6 · 0,15) · 0,003 ≈ $342 al año: la obra se paga en cerca de un año y medio. El municipio hace esa cuenta con el tráfico proyectado:</p>
       <div class="ecuacion">ahorro al año = tráfico (kg) · km · (factor del nivel actual − factor del nuevo) · (1 + 6 · pendiente) · tarifa</div>
-      <p><b>Préstamos del municipio.</b> Si la mejor obra no cabe en el tesoro, el municipio se endeuda cuando la obra se paga sola en menos de 4 años (ahorro · 4 ≥ costo). Le prestan hasta un año de recaudo; paga 1 % de interés al mes más un abono de 1,5 % del capital (unos seis años), así que la cuota no pasa de un 30 % de lo que recauda.</p>
+      <p><b>Préstamos del municipio.</b> Si la mejor obra no cabe en el tesoro, el municipio se endeuda cuando la obra se paga sola en menos de 4 años (ahorro · 4 ≥ costo). Le presta la caja del Estado si tiene sucursal en el territorio (y la plata sale de sus reservas), o si no el banco de fomento de la Nación; en los dos casos a la tasa de referencia más 2 puntos al año. Le prestan hasta un año de recaudo y paga los intereses más un abono de 1,5 % del capital al mes (unos seis años).</p>
       <p><b>Caminos de fomento.</b> Cada dos años, como mucho, y mientras quede más de un 20 % de tierra libre, el municipio busca la tierra más atractiva (el cuarto de celdas con mayor atractivo) que esté a más de 1,5 km de cualquier camino, y le abre un camino de herradura hasta la red, antes de que llegue la gente. Paga los jornales (40 por km × (1 + 4 · pendiente), a las 20 familias más pobres) y los materiales del nivel de herradura; si no le alcanza, se endeuda. A ese camino se le dan 5 años antes de juzgarlo por su tráfico.</p>
       <p>Si el tráfico de un camino pasa 3 años seguidos bajo el 20 % del umbral de su nivel, baja un nivel; si ya es trocha, se la come el monte, salvo que lleve a un pueblo vivo. Las crecientes y los derrumbes cortan los caminos unas semanas, y repararlos cuesta por km $60 la herradura, $300 el carreteable y $1.200 la carretera.</p>
       <h3>La Nación</h3>
       <p><b>Vía de acceso</b>: desde el primer día une la puerta con el borde del mapa (o con la costa y un muelle en las islas); herradura para una parada de mulas y ferrocarril para una estación, y no se deteriora. <b>Segunda puerta</b>: si el municipio tiene más de $600 y un pueblo grande tiene un costo a la puerta de más de 1,8 veces el típico, paga $500 y se abre una parada de mulas en el borde más cercano a ese pueblo. <b>Tren</b>: con dos puertas y más de 2.000 t/año de carga durante 24 meses seguidos, la Nación tiende la línea entre ellas por la ruta más barata; los pueblos a menos de 800 m quedan con estación.</p>
 
+      <h2 id="g-eco-salidas">Infraestructura a fondo: salidas, puertos y navegación</h2>
+      <h3>Qué hay más allá del borde</h3>
+      <p>El simulador deduce del mapa por dónde es más fácil salir al mundo. A cada salida posible le da un costo E: los km equivalentes del viaje desde el borde hasta el mercado de afuera, que se supone a unos 60 km.</p>
+      <table>
+        <tr><td>Mar que toca el borde</td><td>E = 60 · 0,12 = 7,2 (barco)</td></tr>
+        <tr><td>Río de 80 m o más que sale del mapa</td><td>E = 60 · 0,18 = 10,8 (vapor)</td></tr>
+        <tr><td>Río de 30 a 80 m que sale del mapa</td><td>E = 60 · 0,30 = 18 (champán)</td></tr>
+        <tr><td>Tierra del borde</td><td>E = 60 · 0,55 · (1 + 2 · pendiente) · (1 + 0,3 · altura relativa)</td></tr>
+      </table>
+      <p>La pendiente es la media de una franja de 500 m alrededor del punto, y la altura relativa va de 0 en el punto más bajo del borde a 1 en el más alto. Un borde bajo y plano cuesta unos 36 km equivalentes; uno montañoso, unos 76. Por eso la mejor salida es un puerto si hay mar o un río navegable, o si no la tierra más baja y plana.</p>
+      <p>Con varias puertas, cada celda saca su carga por la que le salga más barata, sumando lo que cuesta de más (o de menos) el viaje de afuera de cada una frente a la primera:</p>
+      <div class="ecuacion">costo a la puerta = mínimo sobre las puertas de (km equivalentes hasta ella + E<sub>puerta</sub> − E<sub>primera</sub>) · tarifa</div>
+      <p><b>Ejemplo.</b> Con una parada de mulas en un borde montañoso (E = 75) y un puerto fluvial nuevo (E = 18), sacar la carga por el puerto ahorra 57 km equivalentes, unos $0,17 por kg: todo el que quede a una distancia parecida de las dos se pasa al puerto.</p>
+      <h3>Navegación: canoa, champán y vapor</h3>
+      <table>
+        <tr><td>Canoa</td><td>Cualquier agua que no se vadea (ríos de 8 m o más, lagos, mar). 0,7 por km más 1 km por embarcar o desembarcar. No necesita obras.</td></tr>
+        <tr><td>Champán o lancha</td><td>Ríos de 30 m o más y lagos. 0,3 por km más medio km por cada muelle. Solo entre muelles o puertos.</td></tr>
+        <tr><td>Vapor</td><td>Ríos de 80 m o más y el mar. 0,12 por km más medio km por cada muelle. Solo entre muelles o puertos.</td></tr>
+      </table>
+      <p>En un recorrido por el agua manda el tramo más angosto: si la ruta pasa por un río de champán, todo el viaje es en champán.</p>
+      <h3>Salidas y muelles nuevos</h3>
+      <p>Las tres obras se deciden con la misma cuenta que las mejoras de caminos: lo que se ahorraría al año la carga que entra y sale del territorio, celda por celda, frente a lo que cuesta la obra.</p>
+      <div class="ecuacion">ahorro al año = Σ carga de la celda · (costo actual a la puerta − costo con la obra)</div>
+      <ul>
+        <li><b>Camino al borde (el municipio).</b> Cada dos años, como mucho, y con al menos 20 t al año de carga con el exterior, mira los puntos del borde a más de 3 km de las puertas que ya hay. Abre una parada de mulas nueva, con un camino de herradura hasta la red, si el ahorro de 6 años paga la obra: largo del camino · ($120 + 40 jornales) · 1,3 + $150 del edificio. Si no le alcanza, se endeuda.</li>
+        <li><b>Puerto exterior (la Nación).</b> Cada cinco años, como mucho, y con al menos 100 t al año de carga con el exterior, mira las orillas del agua navegable (champán o vapor) que llega hasta el borde. Su E es el de la salida por el agua más el viaje por el agua hasta ella. Construye el puerto, marítimo ($2.500) o fluvial ($1.500), con un camino de herradura hasta la red, si el ahorro de 10 años paga la obra.</li>
+        <li><b>Muelles (el municipio).</b> Cada año mira los cruces de agua en canoa por donde pasan 30 t al año o más. Si se puede ir de una orilla a la otra en champán o vapor, construye los dos muelles y pone a andar la embarcación ($400 en total) cuando el ahorro de 6 años los paga.</li>
+      </ul>
+      <p>Cada puerta, puerto y muelle tiene su modelo en la vista 3D: la pesebrera y la fonda de la parada de mulas, la terminal con su marquesina y un bus, la estación con su andén y el tanque de agua, y los puertos y muelles con sus pilotes, bodegas y el barco, el vapor o el champán amarrado.</p>
+
       <h2 id="g-eco-credito">Economía a fondo: el crédito</h2>
-      <p>Las familias pueden pedir prestado a un prestamista de afuera (la caja agraria, el comerciante del pueblo). El préstamo sirve para adelantar una inversión que la familia no podría pagar de contado, y también para comer cuando no hay plata.</p>
+      <p>Las familias piden prestado para adelantar una inversión que no podrían pagar de contado, y también para comer cuando no hay plata. Antes de pedir, sacan de su cuenta de ahorros lo que tengan. El préstamo siempre se lo hace alguien: un <b>prestamista</b> del vecindario o un <b>banco</b> (ver «Economía a fondo: bancos, ahorro y tasas»). El hogar escoge al que le cobre menos, contando lo que le cuesta llegar; mientras debe, solo le presta su mismo acreedor.</p>
       <h3>Cuánto le prestan</h3>
-      <p>Le prestan hasta el 60 % de lo que vale su garantía, más un pequeño fiado de $10 que tiene todo el mundo, menos lo que ya debe:</p>
+      <p>Le prestan hasta el 60 % de lo que vale su garantía, menos lo que ya debe. El prestamista, que también es el tendero, suma un pequeño fiado de $10; el banco no fía, solo presta con garantía:</p>
       <div class="ecuacion">garantía = $25 por hectárea propia + la mitad del valor de sus reses + la mitad del valor de sus mulas<br>cupo = 0,6 · garantía + 10 − deuda</div>
       <p><b>Ejemplo.</b> Una familia con 2 ha y 3 reses (a $40) tiene una garantía de 50 + 60 = $110 y un cupo de 0,6 · 110 + 10 = $76. Con la cuota atrasada no le prestan nada, y una familia a la que le castigaron una deuda queda un año sin crédito.</p>
       <h3>Para qué se pide</h3>
@@ -1248,19 +1280,55 @@ dialog .acciones { justify-content: flex-end; }
         <li><b>Ganado:</b> cuando entre su plata y su cupo reúne el valor de tres reses y tiene potrero.</li>
         <li><b>Mulas:</b> para volverse arriero, cuando la arriería paga.</li>
         <li><b>Montar una mina:</b> la batea, las pailas, el horno o el socavón (ver Minería).</li>
-        <li><b>Fiado para comer:</b> si pasa hambre y no tiene plata, la tienda le fía hasta $8, pero solo a quien tiene cosecha por venir (finca, mina, recua o pesca) y debe menos de $16.</li>
+        <li><b>Fiado para comer:</b> si pasa hambre y no tiene plata, un prestamista vecino le fía hasta $8, pero solo a quien tiene cosecha por venir (finca, mina, recua o pesca) y debe menos de $16.</li>
       </ul>
       <h3>Pagar</h3>
-      <p>Cada mes la deuda cobra 1,5 % de interés (unos 20 % al año) y la familia paga el interés más un abono de 4 % del capital, con lo que la deuda se paga en unos dos años:</p>
-      <div class="ecuacion">cuota = deuda · (0,015 + 0,04)</div>
-      <p>Con una deuda de $60, la cuota es de $3,30 al mes. Si no alcanza, paga lo que tenga (dejando medio peso para la casa) y el resto se suma a la deuda. Si pagó al menos los intereses, el prestamista espera; si no alcanzó ni a los intereses, el mes cuenta como atrasado. Los intereses salen del territorio.</p>
+      <p>Cada mes la deuda cobra la tasa de su acreedor y la familia paga el interés más un abono de 4 % del capital, con lo que la deuda se paga en unos dos años:</p>
+      <div class="ecuacion">cuota = deuda · (tasa mensual + 0,04)</div>
+      <p>Con una deuda de $60 al 1 % mensual, la cuota es de $3 al mes. Si no alcanza, paga lo que tenga (dejando medio peso para la casa) y el resto se suma a la deuda. Si pagó al menos los intereses, el acreedor espera; si no alcanzó ni a los intereses, el mes cuenta como atrasado. Lo que paga le llega a su acreedor: al prestamista, como ingreso; al banco, a sus reservas.</p>
       <h3>El embargo</h3>
       <p>Después de 6 meses seguidos sin pagar ni los intereses:</p>
       <ul>
         <li>Si debe menos de $25, la deuda se castiga: se borra y la familia queda un año sin crédito.</li>
         <li>Si debe más, se rematan primero sus reses (al 70 % de su precio) y sus mulas (al 60 %). Si después de eso todavía debe más de $15, se remata la finca más grande: a $25 por hectárea, al vecino con más plata a menos de 5 km, o, si nadie tiene con qué, la tierra vuelve a quedar libre.</li>
       </ul>
+      <p>Lo rematado le llega al acreedor; lo que no alcanza a cubrirse, o la deuda castigada, lo pierde él. A un banco, esa pérdida le baja el capital y le sube la tasa que cobra (ver abajo).</p>
       <p>Con el crédito las inversiones llegan antes, pero los años malos dejan familias endeudadas, y los remates concentran la tierra en los que tienen plata. Las series del grupo Crédito muestran la deuda, los hogares atrasados, los intereses y los embargos.</p>
+
+      <h2 id="g-eco-bancos">Economía a fondo: bancos, ahorro y tasas</h2>
+      <h3>Quién presta</h3>
+      <ul>
+        <li><b>Prestamistas.</b> Las familias con más de $600 en efectivo prestan su propia plata a los vecinos a menos de 5 km, hasta lo que les sobre por encima de $350, y dejan de prestar si les baja de $300. Cuando llegan los bancos, los ricos depositan y los prestamistas van quedando solo para el fiado. Sin bancos cerca cobran 3,5 % al mes; con un banco a menos de 8 km, el doble de la tasa mensual del banco, con un mínimo de 2 %. Sus intereses se quedan en el territorio.</li>
+        <li><b>La caja del Estado</b> (tipo Caja Agraria) abre sucursal en la cabecera cuando nace el municipio, con $800 de capital de la Nación. Nunca quiebra: si pierde su capital, la Nación se lo repone.</li>
+        <li><b>Bancos privados.</b> Entran y salen solos según su rentabilidad (abajo).</li>
+      </ul>
+      <h3>Ahorrar</h3>
+      <p>Cada familia guarda en efectivo lo del gasto y lo de las decisiones del año, un colchón de 12 pesos por persona y al menos $250. Cuando tiene más del doble del colchón, deposita lo que pase de 1,5 colchones en el banco a menos de 8 km que mejor le pague (descontando lo que le cuesta llegar). Si el efectivo le baja de medio colchón, saca de su cuenta. Los depósitos ganan la tasa de depósito de su banco cada mes.</p>
+      <h3>Las cuentas de un banco</h3>
+      <div class="ecuacion">reservas + préstamos + colocado afuera = depósitos + deuda afuera + capital</div>
+      <p>El capital no se anota aparte: es lo que sobra de la identidad (activos menos pasivos). Así, los intereses que cobra, los que paga, los sueldos y las pérdidas por préstamos que no se pagan lo mueven solos. Cada mes:</p>
+      <ul>
+        <li>Lo colocado afuera gana la tasa de referencia, y lo que debe afuera paga esa tasa más 2 puntos.</li>
+        <li>Paga $3 de sueldos más un 2 % al año sobre sus préstamos y depósitos, a una familia del pueblo que trabaja en la sucursal.</li>
+        <li><b>Encaje.</b> Debe guardar en reservas al menos el 15 % de sus depósitos. Lo que pase del encaje más un 5 % paga primero su deuda afuera y después se coloca afuera; si le falta, saca de lo colocado o pide prestado afuera.</li>
+        <li>Solo presta si su capital es al menos el 8 % de sus préstamos, y puede pedir afuera hasta dos veces su capital.</li>
+      </ul>
+      <h3>Reserva fraccional y multiplicador</h3>
+      <p>Cuando un banco presta, la plata llega a la familia que pidió; ella la gasta, el vecino que la recibe la deposita y el banco la vuelve a prestar, guardando solo el encaje. Esa cadena no se programa aparte: sale sola. Con c la proporción entre el efectivo de la gente y sus depósitos, la teoría dice que el dinero (efectivo más depósitos) es un múltiplo de la base monetaria (efectivo más reservas):</p>
+      <div class="ecuacion">multiplicador = (1 + c) / (c + encaje)</div>
+      <p>Con c = 0,1 y un encaje de 0,15, el multiplicador es 1,1 / 0,25 = 4,4. Las series «Multiplicador del dinero» y «Multiplicador teórico» comparan lo que da el modelo con la fórmula; el del modelo suele quedar algo por debajo, porque los bancos guardan un 5 % de más y colocan afuera lo que no prestan.</p>
+      <h3>Las tasas</h3>
+      <p>La <b>tasa de referencia</b> del banco central vuelve despacio a 6 % al año, con choques: cada mes, tasa = 6 % + 0,97 · (tasa − 6 %) + choque, entre 2 y 15 %. Cada banco fija su tasa de préstamo así:</p>
+      <div class="ecuacion">tasa de préstamo = (referencia + pérdida esperada) / (1 − pérdida esperada) + margen + 2 % de costo de operar</div>
+      <p>La pérdida esperada es el promedio móvil de lo que el banco ha perdido por préstamos que no se pagan, como fracción de su cartera (con una cartera de al menos $500 en la cuenta, para que una pérdida suelta no la dispare). El margen baja con la competencia: 5 % / n<sup>0,7</sup> con n bancos en el territorio (3 % fijo en la caja del Estado). <b>Ejemplo:</b> con la referencia en 6 %, una pérdida esperada de 3 % y dos bancos, el margen es 3,1 % y la tasa de préstamo, 0,09 / 0,97 + 0,031 + 0,02 ≈ 14,4 % al año.</p>
+      <p>La <b>tasa de depósito</b> se mueve cada mes un 30 % hacia una meta: la referencia menos el costo de operar y menos el mismo margen de competencia (un punto más si al banco le falta liquidez). Con un solo banco queda cerca de cero; con varios, los bancos compiten por los ahorros y la suben.</p>
+      <h3>Entrar, salir y quebrar</h3>
+      <p>Cada año, en los pueblos más grandes desde corregimiento, con al menos 30 familias a menos de 8 km y menos de una sucursal por cada 400 habitantes de la zona, un inversionista calcula lo que ganaría un banco nuevo:</p>
+      <div class="ecuacion">ganancia esperada = (préstamos posibles + depósitos posibles) / (n + 1) · 5 % / (n + 1)<sup>0,7</sup> − $36 de sueldos al año</div>
+      <div class="ecuacion">capital necesario = máximo($150; 8 % de su parte del mercado)</div>
+      <p>Abre si la ganancia esperada sobre el capital pasa del 12 % al año, lo que pide un inversionista para no dejar su plata afuera. El dueño es la familia más rica de la zona que no tenga ya un banco, si le alcanza; si no, el capital viene de afuera. Si el capital pasa de 1,5 veces el inicial, el excedente se le paga al dueño cada año como dividendo.</p>
+      <p>Un banco privado que pierde plata tres años seguidos <b>cierra</b>: devuelve los ahorros y vende sus préstamos al 90 % a otro banco. Uno cuyo capital se vuelve negativo <b>quiebra</b>: sus préstamos se venden al 70 % a otro banco (o a un liquidador de afuera, y los deudores le siguen debiendo), se le paga primero a quien le prestó afuera y los ahorradores se reparten lo que quede; lo que no alcanza, lo pierden. No hay corridas bancarias: los bancos quiebran solo por pérdidas.</p>
+      <p>En la vista 3D cada banco funciona en una casa del casco junto a la plaza: un edificio de dos pisos con columnas y su letrero (verde en la caja del Estado). Las series del grupo Banca muestran las tasas, el dinero, los depósitos, las reservas, los préstamos de bancos y prestamistas, el capital, la pérdida esperada, el multiplicador y las quiebras; el tablero tiene paneles de dinero y crédito, tasas, multiplicador y bancos.</p>
 
       <h2 id="g-pob-mineria">Minería</h2>
       <h3>Los yacimientos</h3>
@@ -1295,7 +1363,7 @@ dialog .acciones { justify-content: flex-end; }
         <tr><td>Caliza</td><td>$40 (herramientas), más $100 el horno la primera vez</td></tr>
         <tr><td>Carbón</td><td>$50 (madera y herramientas), más $150 el socavón la primera vez</td></tr>
       </table>
-      <p>Solo invierte si lo que gana por encima de un jornal paga la inversión en dos años; si no tiene la plata, pide prestado. Al abrirse la mina se talan unos 80 a 90 m alrededor.</p>
+      <p>Solo invierte si lo que gana por encima de un jornal paga la inversión en dos años; si no tiene la plata, pide prestado. Al abrirse la mina se talan unos 80 a 90 m alrededor, y en la vista 3D aparece su obra: el cambuche, el canalón y la grava del oro; la bocamina, los rieles y la tolva del carbón; el horno de la calera; la casa de pailas de la salina, y los montones y la zaranda de la arenera.</p>
       <h3>Qué tan rentable sale cada mineral</h3>
       <p>Con un jornal de $1, el oro típico (0,5 g a $1) paga $0,5: no le sirve a quien tiene finca, pero sí al barequero si el jornal cae. El flete no le pesa, porque un gramo no pesa nada. El carbón (120 kg a $0,012) solo paga cerca de la puerta: con el flete de más de unos 0,5 km equivalentes ya no da, así que necesita carretera o tren. La cal da hasta unos 4 km equivalentes. La sal es el mejor negocio del territorio mientras haya a quién vendérsela, y cuando sobra se exporta.</p>
       <h3>La mina ensucia el agua</h3>
@@ -1336,7 +1404,8 @@ dialog .acciones { justify-content: flex-end; }
       </ul>
       <h3>Lo que el modelo simplifica</h3>
       <ul>
-        <li>El prestamista es de afuera, a tasa fija: no hay bancos locales, ni la tasa sube con el riesgo, ni los intereses se quedan en el territorio.</li>
+        <li>El banco central y su tasa vienen de afuera, y no hay seguro de depósitos: en una quiebra los ahorradores pierden lo que no alcanza a cubrirse.</li>
+        <li>Lo que está más allá del borde se resume en un costo E por salida; no se simula qué pasa afuera.</li>
         <li>El municipio proyecta el tráfico de los caminos que ya existen; el camino de fomento lo decide con el atractivo de la tierra, no con un cálculo de cuánta gente llegaría.</li>
         <li>Un solo flete para todos los caminos y productos: no hay camiones distintos de las mulas.</li>
         <li>El precio de lo que se importa no sube con lo que compra el territorio.</li>
@@ -5827,6 +5896,8 @@ function cercaDeConstruccion(x, y, r) {
     const m = new Map(), put = (x_, y_, rr) => { const kk = `${Math.floor(x_ / 0.03)},${Math.floor(y_ / 0.03)}`; (m.get(kk) || m.set(kk, []).get(kk)).push([x_, y_, rr]); };
     for (const c of P3.casas) put(c[0], c[1], c[6] !== null && c[6] !== undefined ? 7.5 : 7.0);
     for (const e of P3.edificios || []) put(e.x, e.y, 15);
+    for (const e of P3.obras || []) put(e.x, e.y, String(e.tipo).startsWith("puerto") ? 30 : 18);
+    for (const e of P3.bancos || []) put(e.x, e.y, 9);
     ZONA_CASAS = { clave, m };
   }
   const i = Math.floor(x / 0.03), j = Math.floor(y / 0.03);
@@ -6277,6 +6348,149 @@ function geometriaCasas() {
   canalesDelRio();
   murosDeContencion();
   (P3.edificios || []).forEach((e, q_) => edificioEnLote(e, e.asent * 31 + q_));
+  // ---- obras fuera de los cascos (fase 7 y 8): entradas, puertos, muelles, minas y bancos. Cada una en su marco local:
+  // a a lo largo (+a hacia el frente: el agua, la ladera abajo o la vía), b a lo ancho, h hacia arriba (metros).
+  const PIEDRA = [0.58, 0.56, 0.52], CONCRETO = [0.78, 0.77, 0.74], NEGRO = [0.13, 0.13, 0.14], CAL_B = [0.93, 0.92, 0.88],
+        ARENA_C = [0.80, 0.70, 0.52], GRAVA = [0.55, 0.52, 0.47], LONA = [0.20, 0.42, 0.72], CASCO_B = [0.22, 0.24, 0.28],
+        ROJO_B = [0.62, 0.16, 0.12], BLANCO_O = [0.95, 0.95, 0.93], VERDE_O = [0.18, 0.45, 0.25];
+  const monton = (M, col, a, b, r, h) => {                     // montón: tres cajas que se angostan
+    for (let q_ = 0; q_ < 3; q_++) { const f = 1 - q_ * 0.3; caja(M, col, a - r * f, a + r * f, b - r * f, b + r * f, -0.3 + q_ * h / 3, (q_ + 1) * h / 3); }
+  };
+  const pilotes = (M, a0, a1, b0, b1, paso, h) => {             // pilotes bajo una plataforma sobre el agua
+    for (let a = a0; a <= a1 + 0.01; a += paso) for (const b of [b0, b1]) caja(M, MADERA, a - 0.15, a + 0.15, b - 0.15, b + 0.15, -4, h);
+  };
+  const muelleDe = (M, largo, ancho, alto, col = MADERA) => {   // tablero sobre pilotes que sale hacia +a
+    pilotes(M, 2, largo, -ancho / 2 + 0.2, ancho / 2 - 0.2, 3, alto);
+    caja(M, col, 0, largo, -ancho / 2, ancho / 2, alto, alto + 0.25);
+  };
+  const barco = (M, a, b, L, W, tipo) => {                      // casco y cubierta; vapor con chimenea, champán con techo de palma
+    caja(M, CASCO_B, a - L / 2, a + L / 2, b - W / 2, b + W / 2, -0.8, 0.9);
+    caja(M, ROJO_B, a - L / 2, a + L / 2, b - W / 2 - 0.02, b + W / 2 + 0.02, -0.8, -0.3);
+    if (tipo === "champan") { techo(M, PAJA, a - L * 0.35, a + L * 0.3, b - W / 2 + 0.2, b + W / 2 - 0.2, 0.9, 1.0, 0.1); return; }
+    caja(M, BLANCO_O, a - L * 0.25, a + L * 0.2, b - W * 0.35, b + W * 0.35, 0.9, 3.0);
+    if (tipo === "barco") caja(M, BLANCO_O, a - L * 0.15, a + L * 0.05, b - W * 0.25, b + W * 0.25, 3.0, 4.6);
+    caja(M, NEGRO, a - L * 0.05, a + L * 0.05, b - 0.4, b + 0.4, 3.0, tipo === "barco" ? 7.5 : 6.0);   // chimenea
+  };
+  function obra(o, id) {
+    const M = marco(o.x, o.y, o.ang || 0), r = q_ => h01(id + 311, q_);
+    switch (o.tipo) {
+      case "parada": {                                           // pesebrera abierta, fonda y abrevaderos
+        for (const a of [-5, -1.7, 1.7, 5]) for (const b of [-3, 3]) caja(M, MADERA, a - 0.15, a + 0.15, b - 0.15, b + 0.15, -0.3, 3.0);
+        techo(M, TEJA, -5, 5, -3, 3, 3.0, 1.4, 0.6);
+        caja(M, MADERA, -5, 5, 3.6, 3.75, 0, 0.9);                                                    // varal para amarrar
+        for (const a of [-3, 0, 3]) caja(M, MADERA, a - 0.8, a + 0.8, 4.2, 4.8, -0.2, 0.5);          // abrevaderos
+        const F = [0.92, 0.86, 0.70];
+        caja(M, F, -14, -8, -2.5, 2.5, -0.4, 3.0); caja(M, [0.45, 0.30, 0.20], -14.03, -7.97, -2.53, 2.53, -0.4, 0.7);
+        vano(M, MADERA, -11, 1.1, 0, 2.2, -2.5); techo(M, TEJA, -14, -8, -2.5, 2.5, 3.0, 1.3, 0.5);
+        return;
+      }
+      case "terminal": {                                         // terminal terrestre: bloque, marquesina y bahías con un bus
+        caja(M, CONCRETO, -9, 9, -12, -4, -0.4, 4.5); caja(M, [0.30, 0.45, 0.60], -9.03, 9.03, -12.03, -3.97, 2.6, 3.4);
+        for (const a of [-7, -3, 1, 5]) vano(M, [0.35, 0.50, 0.62], a, 2.2, 0.2, 2.4, -4);
+        caja(M, [0.70, 0.70, 0.70], -9.5, 9.5, -12.5, -3.5, 4.5, 4.8);
+        for (const a of [-8, -4, 0, 4, 8]) caja(M, [0.70, 0.70, 0.70], a - 0.2, a + 0.2, 0.8, 1.2, -0.3, 4.0);
+        caja(M, [0.70, 0.70, 0.70], -9, 9, -4, 1.4, 4.0, 4.25);                                       // marquesina
+        caja(M, [0.30, 0.30, 0.32], -10, 10, 1.4, 9, -0.3, 0.05);                                     // patio de buses
+        for (const a of [-6, 0, 6]) caja(M, [0.95, 0.95, 0.90], a - 0.06, a + 0.06, 1.6, 8.5, 0.05, 0.08);
+        caja(M, [0.85, 0.55, 0.15], -5.5, 5.5, 3.0, 5.4, 0.4, 3.3); caja(M, [0.30, 0.45, 0.60], -5.4, 5.4, 2.95, 5.45, 1.8, 2.7);
+        for (const a of [-4, 3.5]) for (const b of [3.0, 5.4]) caja(M, NEGRO, a - 0.5, a + 0.5, b - 0.15, b + 0.15, 0, 0.9);
+        caja(M, [0.8, 0.8, 0.8], 9.6, 9.8, -3.6, -3.4, 0, 6); caja(M, [0.15, 0.35, 0.65], 9.4, 10.0, -5.5, -1.5, 5.0, 6.2);  // letrero
+        return;
+      }
+      case "estacion": {                                         // estación: edificio, andén y tanque de agua
+        caja(M, [0.93, 0.88, 0.72], -8, 8, -9, -3, -0.4, 4.6); caja(M, ROJO_B, -8.03, 8.03, -9.03, -2.97, -0.4, 0.8);
+        for (const a of [-6, -3, 0, 3, 6]) vano(M, MADERA, a, 1.1, 0.2, 2.6, -3);
+        techo(M, TEJA, -8, 8, -9, -3, 4.6, 1.8, 0.9);
+        caja(M, CONCRETO, -16, 16, -3, 0.5, -0.4, 0.9);                                               // andén
+        for (const a of [-12, 12]) for (const b of [-2.6, 0.1]) caja(M, MADERA, a - 0.1, a + 0.1, b - 0.1, b + 0.1, 0.9, 3.6);
+        caja(M, ZINC, -13, 13, -3.2, 0.8, 3.6, 3.75);
+        caja(M, NEGRO, -16, 16, 1.6, 1.75, -0.2, 0.15); caja(M, NEGRO, -16, 16, 3.0, 3.15, -0.2, 0.15);  // rieles
+        for (const b of [-11.5, -13.5]) for (const a of [12, 14]) caja(M, MADERA, a - 0.15, a + 0.15, b - 0.15, b + 0.15, -0.3, 6);
+        caja(M, [0.35, 0.33, 0.30], 11.3, 14.7, -14.2, -10.8, 6, 9);                                  // tanque de agua
+        return;
+      }
+      case "puerto_mar":
+      case "puerto_rio": {                                       // muelle sobre pilotes, bodegas, grúa y el barco o vapor
+        const mar = o.tipo === "puerto_mar", L = mar ? 40 : 26, W = mar ? 7 : 5;
+        muelleDe(M, L, W, 1.3, mar ? CONCRETO : MADERA);
+        caja(M, mar ? CONCRETO : MADERA, L - 1, L, -W / 2 - 6, W / 2 + 6, 1.3, 1.55);                // cabeza en T
+        pilotes(M, L - 1, L, -W / 2 - 6, W / 2 + 6, 1, 1.3);
+        barco(M, L - 6, W / 2 + 6 + (mar ? 4.5 : 3), mar ? 26 : 18, mar ? 8 : 5, mar ? "barco" : "vapor");
+        const nb = mar ? 2 : 1;
+        for (let k_ = 0; k_ < nb; k_++) {
+          const b0 = -8 - k_ * 14;
+          caja(M, [0.72, 0.66, 0.55], -22, -4, b0 - 11, b0, -0.4, 5.5); techo(M, ZINC_OX, -22, -4, b0 - 11, b0, 5.5, 1.6, 0.4);
+          vano(M, [0.30, 0.22, 0.15], -13, 4, 0, 4, b0 - 11 < -W ? b0 : b0);
+        }
+        if (mar) {                                                // grúa
+          caja(M, [0.85, 0.65, 0.10], L - 8, L - 7, -1.2, -0.2, 1.5, 14); caja(M, [0.85, 0.65, 0.10], L - 8, L + 6, -0.9, -0.5, 13, 13.8);
+        }
+        for (let k_ = 0; k_ < 6; k_++) caja(M, [0.55, 0.40, 0.25], 4 + k_ * 2.4, 5.6 + k_ * 2.4, -1.6, -0.2, 1.55, 2.6);   // bultos
+        return;
+      }
+      case "muelle": {                                           // muelle pequeño con su bodega y un champán o una lancha
+        muelleDe(M, 12, 3, 1.0);
+        caja(M, TABLA, -7, -2, -3, 1, -0.4, 2.6); techo(M, ZINC_OX, -7, -2, -3, 1, 2.6, 0.9, 0.3);
+        barco(M, 9, 3.6, o.clase >= 3 ? 12 : 11, o.clase >= 3 ? 3.6 : 2.4, o.clase >= 3 ? "vapor" : "champan");
+        return;
+      }
+      case "mina_oro": {                                         // cambuche, canalón hacia el río y montones de grava
+        for (const a of [-2, 2]) for (const b of [-1.5, 1.5]) caja(M, MADERA, a - 0.08, a + 0.08, b - 0.08, b + 0.08, -0.3, 2.2);
+        techo(M, LONA, -2, 2, -1.5, 1.5, 2.2, 0.6, 0.4);
+        for (let q_ = 0; q_ < 6; q_++) caja(M, MADERA, 3 + q_ * 1.5, 4.6 + q_ * 1.5, -0.35, 0.35, 0.9 - q_ * 0.15, 1.1 - q_ * 0.15);
+        for (let q_ = 0; q_ < 4; q_++) monton(M, GRAVA, -1 + r(q_) * 8, 3 + r(q_ + 9) * 5, 1.2 + r(q_ + 4), 1.0 + r(q_ + 2) * 0.8);
+        return;
+      }
+      case "mina_carbon": {                                      // bocamina con marco de madera, rieles, tolva y carbón
+        caja(M, PIEDRA, -6, -1, -4, 4, -0.5, 4.5);
+        caja(M, NEGRO, -1.05, -0.95, -1.2, 1.2, 0, 2.4);
+        for (const b of [-1.4, 1.4]) caja(M, MADERA, -1, -0.6, b - 0.2, b + 0.2, -0.2, 2.8);
+        caja(M, MADERA, -1, -0.6, -1.6, 1.6, 2.6, 3.0);
+        for (const b of [-0.5, 0.5]) caja(M, NEGRO, -0.6, 16, b - 0.05, b + 0.05, 0, 0.12);
+        for (let a = 0; a < 16; a += 1.2) caja(M, MADERA, a, a + 0.25, -0.8, 0.8, -0.05, 0.05);
+        for (const a of [9, 12]) for (const b of [2, 5]) caja(M, MADERA, a - 0.15, a + 0.15, b - 0.15, b + 0.15, -0.3, 4);
+        caja(M, MADERA, 8.5, 12.5, 1.5, 5.5, 4, 6);                                                   // tolva
+        monton(M, NEGRO, 15, 5, 2.5, 2.2);
+        caja(M, [0.30, 0.30, 0.32], 3, 4.6, -0.6, 0.6, 0.1, 1.0);                                     // vagoneta
+        return;
+      }
+      case "mina_caliza": {                                      // horno de cal y montones blancos
+        for (let q_ = 0; q_ < 4; q_++) { const w = 3.5 - q_ * 0.7; caja(M, PIEDRA, -w, w, -w, w, -0.4 + q_ * 1.6, (q_ + 1) * 1.6); }
+        caja(M, NEGRO, 3.45, 3.55, -0.6, 0.6, 0, 1.4);                                                // boca del horno
+        caja(M, [0.75, 0.75, 0.75], -0.6, 0.6, -0.6, 0.6, 6.4, 7.2);
+        for (let q_ = 0; q_ < 3; q_++) monton(M, CAL_B, 6 + q_ * 3, -3 + r(q_) * 6, 1.3, 1.2);
+        for (const a of [8, 11]) for (const b of [4, 7]) caja(M, MADERA, a - 0.1, a + 0.1, b - 0.1, b + 0.1, -0.3, 2.4);
+        techo(M, PAJA, 8, 11, 4, 7, 2.4, 0.8, 0.4);
+        return;
+      }
+      case "mina_sal": {                                         // casa de pailas con su chimenea, y la sal secándose
+        caja(M, BAHAREQUE, -5, 5, -3, 3, -0.4, 3.0); techo(M, TEJA, -5, 5, -3, 3, 3.0, 1.4, 0.6);
+        vano(M, MADERA, 0, 1.4, 0, 2.3, -3);
+        caja(M, [0.55, 0.32, 0.22], 3.2, 4.4, -0.6, 0.6, 3.0, 9.0);                                   // chimenea
+        for (let q_ = 0; q_ < 4; q_++) monton(M, CAL_B, 7 + (q_ % 2) * 3, -3 + Math.floor(q_ / 2) * 4, 1.0, 0.9);
+        return;
+      }
+      case "mina_arena": {                                       // montones de arena y piedra y una zaranda
+        for (let q_ = 0; q_ < 4; q_++) monton(M, q_ % 2 ? GRAVA : ARENA_C, -4 + q_ * 3, -3 + r(q_) * 3, 1.5, 1.3);
+        for (const b of [-0.8, 0.8]) caja(M, MADERA, 2.8, 3.0, b - 0.1, b + 0.1, -0.3, 1.8);
+        for (let q_ = 0; q_ < 5; q_++) caja(M, MADERA, 1 + q_ * 0.5, 1.5 + q_ * 0.5, -1, 1, 0.3 + q_ * 0.3, 0.42 + q_ * 0.3);
+        return;
+      }
+    }
+  }
+  function banco(b, id) {                                      // dos pisos, columnas al frente y su letrero
+    const ang = Math.atan2(b.fx, b.fy), M = marco(b.x - b.fx * 0.002, b.y - b.fy * 0.002, ang);
+    const muro = b.estado ? [0.93, 0.92, 0.86] : [0.94, 0.89, 0.76], letrero = b.estado ? VERDE_O : [0.15, 0.25, 0.50];
+    caja(M, muro, -5, 5, -3.5, 4, -0.4, 7.2); caja(M, PIEDRA, -5.05, 5.05, -3.55, 4.05, -0.4, 1.0);
+    for (const a of [-3.6, -1.2, 1.2, 3.6]) caja(M, BLANCO_O, a - 0.3, a + 0.3, -4.8, -4.2, 0.6, 6.6);
+    caja(M, BLANCO_O, -4.6, 4.6, -5.0, -3.5, 6.6, 7.4); caja(M, PIEDRA, -4.8, 4.8, -5.4, -3.5, 0.0, 0.6);   // frontis y gradas
+    caja(M, letrero, -3.5, 3.5, -5.08, -5.0, 5.4, 6.3);
+    vano(M, MADERA, 0, 1.6, 0.6, 3.4, -3.5);
+    for (const a of [-2.4, 2.4]) { vano(M, [0.30, 0.20, 0.12], a, 1.0, 1.2, 3.0, -3.5); vano(M, [0.30, 0.20, 0.12], a, 1.0, 4.2, 5.4, -3.5); }
+    techo(M, TEJA, -5, 5, -3.5, 4, 7.2, 1.6, 0.4);
+  }
+  (P3.obras || []).forEach((o, q_) => obra(o, (o.id || 0) * 17 + q_));
+  (P3.bancos || []).forEach((b, q_) => banco(b, q_));
   // calles del casco (las que no son la vía): cintas de tierra pisada o empedrado que siguen el terreno
   // cinta que sigue el terreno; con puente, donde pasa sobre el agua va en un tablero a 1,6 m sobre ella (con barandas)
   const cinta = (col, xa, ya, xb, yb, ancho, alza, puente = false, escal = false) => {
