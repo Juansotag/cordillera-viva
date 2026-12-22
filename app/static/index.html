@@ -1025,11 +1025,11 @@ dialog .acciones { justify-content: flex-end; }
 
       <h2 id="g-pob-ganado">Ganado y animales de patio</h2>
       <p>El pasto del potrero se da entre 3 y 36 °C (completo entre 7 y 30 °C), con 400 a 12.000 mm de lluvia y pendientes de hasta 70 %. Sostiene una res por hectárea; el hato crece 22 % al año, un 30 % de las vacas da leche (2,5 L al día cada una) y cada res da unos 180 kg de carne.</p>
-      <p>Una familia compra ganado y abre potrero cuando tiene en efectivo el valor de tres reses, cultiva al menos media hectárea y lleva un año en el territorio. Casi todas tienen además gallinas y algunas un cerdo en el patio.</p>
+      <p>Una familia compra ganado y abre potrero cuando entre su plata y lo que le prestarían reúne el valor de tres reses, cultiva al menos media hectárea y lleva un año en el territorio. Casi todas tienen además gallinas y algunas un cerdo en el patio.</p>
 
       <h2 id="g-pob-mercado">Mercados y precios</h2>
-      <p>Hay dos mercados. Afuera, en la puerta, los precios de exportación e importación siguen una serie propia con tendencia, ciclos y choques (más o menos fuertes según la opción de la partida); el territorio es demasiado pequeño para moverlos. Adentro, cada pueblo con plaza (desde vereda) tiene un mercado local donde el precio se acerca cada semana un 15 % al que cruza la oferta con la demanda.</p>
-      <p>Lo que viene de afuera cuesta el precio de la puerta más un 35 % de margen más el transporte; lo que se vende afuera recibe el precio de la puerta menos el transporte. El transporte cuesta $0,003 por kg y km equivalente (por trocha o mejor, $0,0012), y los km equivalentes salen de la red de transporte (abajo). Lejos de la puerta y sin caminos, comprar comida o vender café casi no da.</p>
+      <p>Hay dos mercados. Afuera, en la puerta, los precios de exportación e importación siguen una serie propia con tendencia, ciclos y choques (más o menos fuertes según la opción de la partida). En lo que el territorio vende afuera (café, cacao, ganado, oro, carbón, sal…), cuanto más exporta, peor se lo pagan en la puerta. Adentro, cada pueblo con plaza (desde vereda) tiene un mercado local donde el precio se acerca cada semana un 15 % al que cruza la oferta con la demanda.</p>
+      <p>Lo que viene de afuera cuesta el precio de la puerta más un 35 % de margen más el transporte; lo que se vende afuera recibe el precio de la puerta menos el transporte. El transporte cuesta unos $0,003 por kg y km equivalente (sube si faltan recuas y baja si sobran), y los km equivalentes salen de la red de transporte (abajo). Lejos de la puerta y sin caminos, comprar comida o vender café casi no da.</p>
       <p>Se paga además un impuesto municipal: el 3 % de los ingresos mientras el tesoro está bajo (1 % cuando ya tiene reservas) y un predial anual de $0,15 por hectárea.</p>
 
       <h2 id="g-pob-transporte">Moverse: la red de transporte</h2>
@@ -1116,6 +1116,9 @@ dialog .acciones { justify-content: flex-end; }
       <p>El 0,992 hace que la desviación vuelva poco a poco a cero: un precio alto no se queda alto para siempre. El ruido es de 0,03 por semana para lo que se exporta y de 0,012 para lo importado; con precios «estables» se multiplica por 0,6 y con «volátiles» por 1,6. El precio de la semana es:</p>
       <div class="ecuacion">precio = precio base · e<sup>x</sup></div>
       <p><b>Ejemplo.</b> Si el café acumula x = 0,3, su precio es 0,75 · e<sup>0,3</sup> = 0,75 · 1,35 ≈ $1,01/kg.</p>
+      <p><b>El volumen también mueve el precio.</b> En lo que el territorio vende afuera, cuanto más exporta, peor se lo pagan en la puerta (el comprador tiene que colocar más carga). Con V lo exportado en el último año y V<sub>ref</sub> un volumen de referencia de cada bien (150 t de café, 80 t de cacao, tabaco o fique, 400 reses, 20 kg de oro, 3.000 t de carbón, 1.500 t de cal, 200 t de sal):</p>
+      <div class="ecuacion">precio en la puerta = precio de afuera · (1 + V / V<sub>ref</sub>)<sup>−0,2</sup></div>
+      <p>Exportar 150 t de café al año baja su precio un 13 %; 450 t, un 24 %. Nunca baja más de un 40 %. Así un territorio no puede crecer sin límite con un solo producto.</p>
       <p>Los bienes de exportación tienen además saltos raros, más o menos uno cada 18 años: bonanzas o desplomes de 30 a 60 %, con su noticia. La desviación nunca pasa de ±1,2, así que el precio queda entre un 30 % y un 330 % del precio base.</p>
       <h3>El costo de mover un kilo</h3>
       <p>Casi todo depende de cuánto cuesta llevar 1 kg desde una casa hasta un mercado o hasta la puerta. El mapa se divide en celdas gruesas de 250 m, y cruzar cada una por el monte cuesta, por km:</p>
@@ -1139,7 +1142,10 @@ dialog .acciones { justify-content: flex-end; }
         <tr><td>Tren</td><td>0,05</td></tr>
       </table>
       <p>Entre dos celdas vale siempre lo más barato, monte o camino. Con todo eso se arma un grafo y el algoritmo de Dijkstra da, para cada celda, la distancia equivalente más corta («km de plano») a cada mercado y a cada puerta. El flete es:</p>
-      <div class="ecuacion">costo por kg = km equivalentes · 0,003 $/kg·km</div>
+      <div class="ecuacion">costo por kg = km equivalentes · 0,003 $/kg·km · factor del flete</div>
+      <p>El <b>factor del flete</b> sigue a las recuas. Hacen falta tantas recuas como carga al año / 40 t; los arrieros de afuera cubren la mitad. Con H recuas que hacen falta y N arrieros del territorio, la tarifa tiende a:</p>
+      <div class="ecuacion">factor = 1 + 0,4 · (0,5 · H − N) / (1,5 · H + N + 1)</div>
+      <p>y se mueve hacia ahí un 20 % cada mes, entre 0,7 y 1,4. Con 10 recuas que hacen falta y ningún arriero propio, el flete sube a 1,13; con 10 arrieros baja a 0,92; con 20, a 0,83. Un flete caro hace más rentable volverse arriero, y con más arrieros el flete baja: se corrige solo.</p>
       <p><b>Ejemplo: una finca a 5 km de la puerta.</b> Por el monte (k = 4,4) son 5 · 4,4 = 22 km equivalentes, o $0,066 por kg. Por camino de herradura con pendiente de 8 % son 5 · 0,35 · 1,48 = 2,6 km equivalentes, o $0,0078 por kg: unas 8,5 veces menos. Con el flete por el monte, el café pierde 9 % de su precio en transporte, el maíz 30 % y la yuca 82 %. Por eso en zonas sin camino solo sale lo caro y liviano, y la yuca y el plátano se comen en la casa o se venden al vecino.</p>
       <h3>Los precios locales: entre un piso y un techo</h3>
       <p>Cada vereda o pueblo con mercado tiene su propio precio para cada comida, que no puede salirse de dos límites:</p>
@@ -1215,18 +1221,107 @@ dialog .acciones { justify-content: flex-end; }
         <tr><td>Hospital (desde 3.000 personas)</td><td>$900, $400 al año</td></tr>
       </table>
       <p>El costo anual de los servicios se multiplica por (1 + población/1.000). Mantener los caminos cuesta por km y año $10 la herradura, $60 el carreteable y $250 la carretera; las trochas las mantienen los vecinos y la vía de acceso la Nación. El orden del gasto es: pagar lo que existe; construir lo que falta (primero alcaldía, policía y cárcel en la cabecera, después escuelas, puestos de salud e inspecciones del pueblo más grande al más pequeño, dejando $80 de colchón); jarillones y reserva forestal; y caminos, solo si el tesoro pasa de $300, gastando todo menos $200.</p>
-      <p>Un camino es candidato a mejora si su tráfico pasa el umbral del nivel siguiente (la mitad si el tesoro pasa de $5.000):</p>
+      <p><b>El municipio mira hacia adelante.</b> Cada año guarda el tráfico de cada camino y lo proyecta 5 años con el crecimiento de los últimos años (entre 0 y 25 % al año). Un camino es candidato a mejora si su tráfico <b>proyectado</b> pasa el umbral del nivel siguiente y el de hoy ya llega a la mitad de ese umbral (los umbrales bajan a la mitad si el tesoro pasa de $5.000). Ejemplo: 60 t/año que crecen 15 % al año se proyectan a 60 · 1,15<sup>5</sup> ≈ 121 t/año, así que el camino pasa a herradura antes de llegar a las 90 t/año.</p>
       <table>
         <tr><td>Herradura</td><td>90 t/año, $120 por km</td></tr>
         <tr><td>Carreteable</td><td>350 t/año, $900 por km</td></tr>
         <tr><td>Carretera</td><td>1.500 t/año, $5.000 por km</td></tr>
       </table>
       <div class="ecuacion">costo de la mejora = costo por km · largo · (1 + 2 · pendiente media)</div>
-      <p>Los candidatos se ordenan por toneladas por peso gastado (tráfico / costo) y se mejoran en ese orden mientras alcance la plata. El camino mejorado se vuelve a trazar con las reglas de su nivel (herradura hasta 18 %, carreteable hasta 14 %, curvas más amplias), así que puede tomar otra ruta: si va casi por el mismo sitio (a menos de 150 m) el viejo se borra; si no, queda de atajo con nivel de trocha.</p>
-      <p><b>¿La regla tiene sentido económico?</b> Una trocha de 3 km con 15 % de pendiente y 100 t/año que pasa a herradura cuesta 120 · 3 · 1,3 = $468, más $30 al año de mantenimiento. A los usuarios les ahorra 100.000 kg · 3 km · (0,55 − 0,35) · (1 + 6 · 0,15) · 0,003 ≈ $342 al año: la obra se paga en cerca de un año y medio. Como el ahorro crece con el tráfico y el costo con los kilómetros, ordenar por tráfico / costo es casi lo mismo que ordenar por retorno de la inversión.</p>
+      <p>Los candidatos se ordenan por lo que ahorran los usuarios en fletes por cada peso de la obra (abajo) y se mejoran en ese orden mientras alcance la plata. El camino mejorado se vuelve a trazar con las reglas de su nivel (herradura hasta 18 %, carreteable hasta 14 %, curvas más amplias), así que puede tomar otra ruta: si va casi por el mismo sitio (a menos de 150 m) el viejo se borra; si no, queda de atajo con nivel de trocha.</p>
+      <p><b>¿La regla tiene sentido económico?</b> Una trocha de 3 km con 15 % de pendiente y 100 t/año que pasa a herradura cuesta 120 · 3 · 1,3 = $468, más $30 al año de mantenimiento. A los usuarios les ahorra 100.000 kg · 3 km · (0,55 − 0,35) · (1 + 6 · 0,15) · 0,003 ≈ $342 al año: la obra se paga en cerca de un año y medio. El municipio hace esa cuenta con el tráfico proyectado:</p>
+      <div class="ecuacion">ahorro al año = tráfico (kg) · km · (factor del nivel actual − factor del nuevo) · (1 + 6 · pendiente) · tarifa</div>
+      <p><b>Préstamos del municipio.</b> Si la mejor obra no cabe en el tesoro, el municipio se endeuda cuando la obra se paga sola en menos de 4 años (ahorro · 4 ≥ costo). Le prestan hasta un año de recaudo; paga 1 % de interés al mes más un abono de 1,5 % del capital (unos seis años), así que la cuota no pasa de un 30 % de lo que recauda.</p>
+      <p><b>Caminos de fomento.</b> Cada dos años, como mucho, y mientras quede más de un 20 % de tierra libre, el municipio busca la tierra más atractiva (el cuarto de celdas con mayor atractivo) que esté a más de 1,5 km de cualquier camino, y le abre un camino de herradura hasta la red, antes de que llegue la gente. Paga los jornales (40 por km × (1 + 4 · pendiente), a las 20 familias más pobres) y los materiales del nivel de herradura; si no le alcanza, se endeuda. A ese camino se le dan 5 años antes de juzgarlo por su tráfico.</p>
       <p>Si el tráfico de un camino pasa 3 años seguidos bajo el 20 % del umbral de su nivel, baja un nivel; si ya es trocha, se la come el monte, salvo que lleve a un pueblo vivo. Las crecientes y los derrumbes cortan los caminos unas semanas, y repararlos cuesta por km $60 la herradura, $300 el carreteable y $1.200 la carretera.</p>
       <h3>La Nación</h3>
       <p><b>Vía de acceso</b>: desde el primer día une la puerta con el borde del mapa (o con la costa y un muelle en las islas); herradura para una parada de mulas y ferrocarril para una estación, y no se deteriora. <b>Segunda puerta</b>: si el municipio tiene más de $600 y un pueblo grande tiene un costo a la puerta de más de 1,8 veces el típico, paga $500 y se abre una parada de mulas en el borde más cercano a ese pueblo. <b>Tren</b>: con dos puertas y más de 2.000 t/año de carga durante 24 meses seguidos, la Nación tiende la línea entre ellas por la ruta más barata; los pueblos a menos de 800 m quedan con estación.</p>
+
+      <h2 id="g-eco-credito">Economía a fondo: el crédito</h2>
+      <p>Las familias pueden pedir prestado a un prestamista de afuera (la caja agraria, el comerciante del pueblo). El préstamo sirve para adelantar una inversión que la familia no podría pagar de contado, y también para comer cuando no hay plata.</p>
+      <h3>Cuánto le prestan</h3>
+      <p>Le prestan hasta el 60 % de lo que vale su garantía, más un pequeño fiado de $10 que tiene todo el mundo, menos lo que ya debe:</p>
+      <div class="ecuacion">garantía = $25 por hectárea propia + la mitad del valor de sus reses + la mitad del valor de sus mulas<br>cupo = 0,6 · garantía + 10 − deuda</div>
+      <p><b>Ejemplo.</b> Una familia con 2 ha y 3 reses (a $40) tiene una garantía de 50 + 60 = $110 y un cupo de 0,6 · 110 + 10 = $76. Con la cuota atrasada no le prestan nada, y una familia a la que le castigaron una deuda queda un año sin crédito.</p>
+      <h3>Para qué se pide</h3>
+      <ul>
+        <li><b>Ganado:</b> cuando entre su plata y su cupo reúne el valor de tres reses y tiene potrero.</li>
+        <li><b>Mulas:</b> para volverse arriero, cuando la arriería paga.</li>
+        <li><b>Montar una mina:</b> la batea, las pailas, el horno o el socavón (ver Minería).</li>
+        <li><b>Fiado para comer:</b> si pasa hambre y no tiene plata, la tienda le fía hasta $8, pero solo a quien tiene cosecha por venir (finca, mina, recua o pesca) y debe menos de $16.</li>
+      </ul>
+      <h3>Pagar</h3>
+      <p>Cada mes la deuda cobra 1,5 % de interés (unos 20 % al año) y la familia paga el interés más un abono de 4 % del capital, con lo que la deuda se paga en unos dos años:</p>
+      <div class="ecuacion">cuota = deuda · (0,015 + 0,04)</div>
+      <p>Con una deuda de $60, la cuota es de $3,30 al mes. Si no alcanza, paga lo que tenga (dejando medio peso para la casa) y el resto se suma a la deuda. Si pagó al menos los intereses, el prestamista espera; si no alcanzó ni a los intereses, el mes cuenta como atrasado. Los intereses salen del territorio.</p>
+      <h3>El embargo</h3>
+      <p>Después de 6 meses seguidos sin pagar ni los intereses:</p>
+      <ul>
+        <li>Si debe menos de $25, la deuda se castiga: se borra y la familia queda un año sin crédito.</li>
+        <li>Si debe más, se rematan primero sus reses (al 70 % de su precio) y sus mulas (al 60 %). Si después de eso todavía debe más de $15, se remata la finca más grande: a $25 por hectárea, al vecino con más plata a menos de 5 km, o, si nadie tiene con qué, la tierra vuelve a quedar libre.</li>
+      </ul>
+      <p>Con el crédito las inversiones llegan antes, pero los años malos dejan familias endeudadas, y los remates concentran la tierra en los que tienen plata. Las series del grupo Crédito muestran la deuda, los hogares atrasados, los intereses y los embargos.</p>
+
+      <h2 id="g-pob-mineria">Minería</h2>
+      <h3>Los yacimientos</h3>
+      <p>Se reparten al crear la partida y dependen de la semilla: el mismo mapa con la misma semilla tiene los mismos yacimientos. La <b>ley</b> es lo que saca un jornal de trabajo.</p>
+      <table>
+        <tr><td>Oro de aluvión</td><td>En las orillas (a menos de 25 m) de ríos de orden 3 o más; hasta 6. La ley varía mucho: la mitad de los yacimientos da menos de 0,5 g por jornal y unos pocos más de 1 g. Reserva: 6.000 jornales de su ley.</td></tr>
+        <tr><td>Carbón</td><td>En laderas de 30 a 100 % de roca blanda; 1 a 3. Unos 120 kg por jornal (de 72 a 180). Reserva: 4.000 t.</td></tr>
+        <tr><td>Caliza</td><td>En laderas de 30 a 100 % de roca dura; 1 a 2. Unos 70 kg por jornal. Reserva: 3.000 t.</td></tr>
+        <tr><td>Sal</td><td>En los bajos planos, cerca del río; uno en el 60 % de los mapas. Unos 30 kg por jornal. Reserva: 1.000 t.</td></tr>
+        <tr><td>Arena y piedra</td><td>En las orillas de los ríos; dos. 1,5 m³ por jornal.</td></tr>
+      </table>
+      <h3>El descubrimiento</h3>
+      <p>Cada mes, un yacimiento escondido puede descubrirse si hay casas cerca (a menos de 1,5 km para el oro, de 800 m para los demás):</p>
+      <div class="ecuacion">probabilidad al mes = 5 % · (casas cerca, hasta 3) / 3 &nbsp; (× 1,5 para el oro)</div>
+      <p>Con tres casas cerca, el oro aparece en poco más de un año en promedio. Si el oro es rico (más de 0,5 g por jornal), arranca una <b>fiebre del oro</b>: durante un año llegan en promedio 1,5 familias extra al mes.</p>
+      <h3>Cuánto paga un jornal</h3>
+      <div class="ecuacion">valor por jornal = ley · factor de reserva · precio neto</div>
+      <p>El factor de reserva es 1 − (lo sacado / la reserva) y nunca baja de 0,2: la mina se empobrece pero no se acaba del todo. El precio neto depende del mineral:</p>
+      <ul>
+        <li><b>Oro, carbón y cal:</b> el precio en la puerta menos el flete, como un producto de exportación (y con la rebaja por volumen).</li>
+        <li><b>Sal:</b> mientras el territorio tenga guardado menos de un año de consumo (5 kg por persona), vale lo que costaría traerla de afuera ($0,12 · 1,35); lo que sobra sale a venderse afuera, al precio de la puerta menos el flete. El valor mezcla los dos según cuánto haya guardado.</li>
+        <li><b>Arena:</b> $1,5 por m³, pero solo se vende a las obras públicas: el 30 % de lo que el municipio gasta en servicios y caminos y el 50 % de lo que gasta en jarillones y canales va a un fondo de materiales, y de ahí se paga la arena.</li>
+      </ul>
+      <p>La ley del oro cambia de semana a semana (unas semanas sale más, otras casi nada), pero en promedio es la del yacimiento.</p>
+      <h3>Quién se vuelve minero</h3>
+      <p>Una familia se vuelve minera si le sobran al menos 30 jornales al año, hay un yacimiento descubierto a menos de 2,5 km con cupo (6 mineros en el oro y la sal, 10 en los demás) y la mina paga más de 1,25 jornales. <b>Barequeo:</b> en el oro, a la familia sin tierra o con hambre le basta con que pague más de 0,75 jornales (1,25 · 0,6): se va a la quebrada aunque gane menos que jornaleando, porque no tiene otra cosa. Desde ahí pone en la mina el 80 % de su trabajo libre, y la deja cuando paga menos de 0,7 jornales.</p>
+      <p><b>Montar el puesto cuesta</b>, y la primera familia paga además la apertura de la mina:</p>
+      <table>
+        <tr><td>Oro</td><td>$3 (batea)</td></tr>
+        <tr><td>Arena</td><td>$5</td></tr>
+        <tr><td>Sal</td><td>$25 (pailas), más $40 la primera vez</td></tr>
+        <tr><td>Caliza</td><td>$40 (herramientas), más $100 el horno la primera vez</td></tr>
+        <tr><td>Carbón</td><td>$50 (madera y herramientas), más $150 el socavón la primera vez</td></tr>
+      </table>
+      <p>Solo invierte si lo que gana por encima de un jornal paga la inversión en dos años; si no tiene la plata, pide prestado. Al abrirse la mina se talan unos 80 a 90 m alrededor.</p>
+      <h3>Qué tan rentable sale cada mineral</h3>
+      <p>Con un jornal de $1, el oro típico (0,5 g a $1) paga $0,5: no le sirve a quien tiene finca, pero sí al barequero si el jornal cae. El flete no le pesa, porque un gramo no pesa nada. El carbón (120 kg a $0,012) solo paga cerca de la puerta: con el flete de más de unos 0,5 km equivalentes ya no da, así que necesita carretera o tren. La cal da hasta unos 4 km equivalentes. La sal es el mejor negocio del territorio mientras haya a quién vendérsela, y cuando sobra se exporta.</p>
+      <h3>La mina ensucia el agua</h3>
+      <p>Cada minero de oro o de arena suma 0,15 de turbidez al río, y esa turbidez <b>baja por el cauce</b>: en cada tramo de 250 m aguas abajo se asienta un 7 %, así que se nota hasta unos 10 a 15 km río abajo. Un lago la detiene. Con seis barequeros, la quebrada queda con una turbidez de 0,9 frente a la mina y de la mitad unos 2 km más abajo.</p>
+
+      <h2 id="g-pob-pesca">Pesca</h2>
+      <h3>Los peces de cada tramo</h3>
+      <p>Cada celda de 250 m con río o lago tiene una cantidad de pescado N que tiende a un máximo, la capacidad K:</p>
+      <div class="ecuacion">K = área de agua (m²) · 0,008 kg/m² · (0,55 + 0,45 · monte) · (1 − 0,7 · turbidez)</div>
+      <p>0,008 kg/m² son 80 kg por hectárea de agua. El monte cuenta a medias el de la propia celda y el de <b>toda la cuenca que drena hacia ella</b>: un río cuyas cabeceras se tumbaron baja con menos peces aunque sus orillas tengan monte. La turbidez suma la de las minas de río y la de una cuenca pelada, que suelta tierra: con menos de 70 % de monte en la cuenca, la turbidez sube hasta 0,3 cuando no queda monte.</p>
+      <p>Los peces crecen cada mes con una curva logística, hasta un 80 % al año con pocos peces y casi nada cerca de la capacidad. Nunca bajan del 2 % de K: siempre quedan unos pocos que repueblan.</p>
+      <div class="ecuacion">crecimiento del mes = (0,8 / 12) · N · (1 − N / K)</div>
+      <h3>Pesca para comer</h3>
+      <p>Las familias que viven a menos de 600 m del agua salen a pescar cada mes con 30 % de probabilidad (70 % si comen mal), a la celda con más peces a unos 500 m, y sacan el 4 % de lo que hay (hasta 30 kg). Si cada año se saca una fracción f del pescado, el pescado se estabiliza en K · (1 − f / 0,8):</p>
+      <table>
+        <tr><td>1 familia sin hambre</td><td>14 % al año: queda el 82 % de K</td></tr>
+        <tr><td>1 familia con hambre</td><td>34 % al año: queda el 58 % de K</td></tr>
+        <tr><td>3 familias con hambre (o 6 sin hambre)</td><td>más del 80 % al año: el tramo colapsa al 2 %</td></tr>
+      </table>
+      <p>Justo cuando más se necesita el pescado, el hambre hace pescar de más: es la tragedia de los comunes.</p>
+      <h3>Pescadores de oficio</h3>
+      <p>Una familia junto al agua se vuelve pescadora cuando un jornal de pesca rinde más de 1,25 jornales (0,9 si no tiene tierra):</p>
+      <div class="ecuacion">valor de un jornal de pesca = 0,0015 · peces a unos 500 m · (precio del pescado en su mercado − flete)</div>
+      <p>Desde ahí pone el 80 % de su trabajo libre en la pesca: cada semana saca de su zona la fracción 1 − e<sup>−0,0015 · jornales</sup>, come lo que necesita y vende el resto en el mercado (el pescado se daña rápido, un 35 % por semana). La deja cuando un jornal rinde menos de 0,7.</p>
+      <p><b>Ejemplo.</b> Con 3.000 kg de peces en su zona y el pescado a $0,39 neto, un jornal rinde 0,0015 · 3.000 · 0,39 = $1,76 y la familia se vuelve pescadora. Con 4 jornales por semana saca cerca del 30 % de los peces al año. Si llegan más pescadores, los peces bajan y el precio del pescado en el mercado también, hasta que un jornal rinde unos $0,7 (unos 1.200 kg en la zona): ahí dejan de llegar. Es el equilibrio de acceso abierto: el agua de todos se pesca hasta que casi no deja ganancia.</p>
+      <p>Cuando la quebrada se pone turbia por las minas sale la noticia, y cuando el pescado de todo el territorio baja de la tercera parte del inicial, también.</p>
 
       <h2 id="g-eco-ciclos">Economía a fondo: los ciclos que se refuerzan</h2>
       <p>Lo interesante no está en cada regla por separado sino en cómo se encadenan.</p>
@@ -1236,12 +1331,15 @@ dialog .acciones { justify-content: flex-end; }
         <li><b>El freno de la tierra.</b> La frontera se agota y el extra de llegadas cae como (frontera / 0,6)<sup>1,5</sup>. Los recién llegados se vuelven jornaleros, baja el jornal, baja el bienestar y empiezan las salidas. Este freno y el primer ciclo explican la población que sube, toca un techo y oscila.</li>
         <li><b>El freno fiscal.</b> Cada km mejorado suma mantenimiento todos los años, así que un municipio que mejoró mucho puede quedarse sin plata para mejorar más; y cuando el tráfico cae, los caminos bajan de nivel solos. La red se ajusta al tamaño de la economía que la sostiene.</li>
       </ul>
+        <li><b>El freno de la deuda.</b> El crédito adelanta las inversiones (ganado, mulas, minas), pero una mala cosecha o un desplome de precios deja familias atrasadas; los embargos pasan la tierra a los vecinos con plata y la desigualdad sube.</li>
+        <li><b>El freno del mercado.</b> Exportar mucho de un bien baja su precio en la puerta, y una mina de río que atrae barequeros ensucia el agua y espanta la pesca aguas abajo.</li>
+      </ul>
       <h3>Lo que el modelo simplifica</h3>
       <ul>
-        <li>El municipio no mira hacia adelante: mejora con el tráfico de hoy, no con el que vendría después de la obra. Un camino que abriría una zona nueva no se hace hasta que alguien ya carga por el monte.</li>
-        <li>No hay crédito: todo se paga de contado.</li>
-        <li>La tarifa de flete es fija ($0,003 por kg y km equivalente): no sube cuando faltan arrieros ni baja con la competencia.</li>
-        <li>El precio de afuera no depende de lo que produzca el territorio, que es pequeño frente al mercado externo.</li>
+        <li>El prestamista es de afuera, a tasa fija: no hay bancos locales, ni la tasa sube con el riesgo, ni los intereses se quedan en el territorio.</li>
+        <li>El municipio proyecta el tráfico de los caminos que ya existen; el camino de fomento lo decide con el atractivo de la tierra, no con un cálculo de cuánta gente llegaría.</li>
+        <li>Un solo flete para todos los caminos y productos: no hay camiones distintos de las mulas.</li>
+        <li>El precio de lo que se importa no sube con lo que compra el territorio.</li>
       </ul>
 
       <h2 id="g-pob-leer">Cómo leer los resultados</h2>

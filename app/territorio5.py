@@ -313,7 +313,7 @@ class Fase5:
                 mercados.append({"tipo": "pueblo", "ref": a["id"], "i": a["i"], "j": a["j"], "nombre": a["nombre"]})
         fuentes = [int((m["i"] // self.fc) * nx + m["j"] // self.fc) for m in mercados]
         D, self.pred = dijkstra(G, indices=fuentes, return_predecessors=True)
-        tarifa = M["tarifa_kg_km"]
+        tarifa = self._tarifa()
         self.km_mercado = D
         npu = len(self.puertas)
         self.c_puerta = np.minimum.reduce([D[q].reshape(ny, nx) for q in range(npu)]) * tarifa if npu > 1 else D[0].reshape(ny, nx) * tarifa
@@ -342,7 +342,7 @@ class Fase5:
         c = (i // self.fc) * self.nxc + j // self.fc
         s = self._entrada(flat)
         if s is not None and s[1] < self.c_mercado.size:
-            tar = self.E["mercado"]["tarifa_kg_km"]
+            tar = self._tarifa()
             if self.c_mercado.flat[s[1]] + s[0] * tar < self.c_mercado.flat[c]:
                 return self.mercado_de.flat[s[1]]
         return self.mercado_de.flat[c]
@@ -352,7 +352,7 @@ class Fase5:
         base = float(self.c_mercado[i // self.fc, j // self.fc])
         s = self._entrada(flat)
         if s is not None and s[1] < self.c_mercado.size:
-            return min(base, float(self.c_mercado.flat[s[1]]) + s[0] * self.E["mercado"]["tarifa_kg_km"])
+            return min(base, float(self.c_mercado.flat[s[1]]) + s[0] * self._tarifa())
         return base
 
     def _cpuerta(self, flat):
@@ -360,7 +360,7 @@ class Fase5:
         base = float(self.c_puerta[i // self.fc, j // self.fc])
         s = self._entrada(flat)
         if s is not None and s[1] < self.c_puerta.size:
-            return min(base, float(self.c_puerta.flat[s[1]]) + s[0] * self.E["mercado"]["tarifa_kg_km"])
+            return min(base, float(self.c_puerta.flat[s[1]]) + s[0] * self._tarifa())
         return base
 
     def _origen_carga(self, flat):
@@ -369,7 +369,7 @@ class Fase5:
         c = (i // self.fc) * self.nxc + j // self.fc
         s = self._entrada(flat)
         if s is not None:
-            tar = self.E["mercado"]["tarifa_kg_km"]
+            tar = self._tarifa()
             if self.c_mercado.flat[s[1]] + s[0] * tar < self.c_mercado.flat[c]:
                 return int(s[1])
         return int(c)
@@ -868,6 +868,9 @@ class Fase5:
             self._red_cambio(xy)
             self._recalcular_transporte()
             return
+        if tipo == "fomento":                           # camino del municipio: queda abierto de una vez (fase 6)
+            self._abrir_fomento(job, xy, r)
+            return
         t = self._tramo_de(xy, 1, job.get("nombre"), tipo, ruta=r, estado="construyendo")
         t["aporta"] = list(job.get("aporta", []))
         t["jornales_rest"] = t["largo_km"] * JORNALES_KM_TROCHA * (1 + 4 * t["pend"])
@@ -1093,20 +1096,34 @@ class Fase5:
         return [[round(x, 4), round(y, 4)] for x, y in pts]
 
     # ------------------------------------------------------------------ municipio: mejoras, deterioro, cortes, tren
-    def _mejorar_caminos(self, presupuesto, rebaja=1.0):
-        """El municipio mejora los caminos con más tráfico por plata gastada: paga y pide el trazado del nivel nuevo
-        (con su pendiente máxima). Devuelve lo gastado."""
+    def _candidatos_mejora(self, rebaja=None):
+        """Caminos que vale la pena subir de nivel, del mejor al peor: (ahorro por peso, id, nivel nuevo, costo). El
+        municipio mira hacia adelante: compara con el umbral el tráfico proyectado a 5 años (si viene creciendo), pero
+        exige que hoy ya tenga al menos la mitad; y ordena por lo que ahorran los usuarios en fletes por cada peso."""
         self._red_lista()
-        pend = self.trazos_pendientes
-        en_cola = {j.get("reemplaza") for j in pend}
+        if rebaja is None:
+            rebaja = 0.5 if self.municipio and self.municipio["tesoro"] > 5000 else 1.0
+        en_cola = {j.get("reemplaza") for j in getattr(self, "trazos_pendientes", [])}
         cand = []
         for tid, t in self._abiertos().items():
             n = t["nivel"]
-            if n >= 4 or t.get("tren") or t.get("mejorando") or tid in en_cola or t["trafico"] < UMBRAL_CAMINO[n + 1] * rebaja:
+            if n >= 4 or t.get("tren") or t.get("mejorando") or tid in en_cola:
+                continue
+            umbral = UMBRAL_CAMINO[n + 1] * rebaja
+            proy = self._trafico_proyectado(t)
+            if proy < umbral or t["trafico"] < 0.5 * umbral:
                 continue
             costo = COSTO_KM[n + 1] * t["largo_km"] * (1 + 2 * t["pend"])
-            cand.append((t["trafico"] / max(costo, 1.0), tid, n + 1, costo))
+            cand.append((self._ahorro_mejora(t, n + 1, proy) / max(costo, 1.0), tid, n + 1, costo))
         cand.sort(reverse=True)
+        return cand
+
+    def _mejorar_caminos(self, presupuesto, rebaja=1.0):
+        """El municipio mejora los caminos que más ahorran por peso gastado: paga y pide el trazado del nivel nuevo
+        (con su pendiente máxima). Devuelve lo gastado."""
+        self._red_lista()
+        pend = self.trazos_pendientes
+        cand = self._candidatos_mejora(rebaja)
         gasto, km = 0.0, {}
         for _, tid, n, costo in cand:
             if gasto + costo > presupuesto or len(pend) >= MAX_PENDIENTES + 1:
@@ -1139,6 +1156,9 @@ class Fase5:
             t = self.trazados[tid]
             if t.get("estado") != "abierto" or t.get("tren") or t.get("acceso"):
                 continue
+            t["traf_hist"] = (t.get("traf_hist", []) + [round(float(t["trafico"]), 2)])[-6:]   # para proyectar
+            if t.get("tipo") == "fomento" and self.semana - t.get("semana", 0) < 5 * SEM:
+                continue                                    # al camino de fomento se le da tiempo para que llegue gente
             if t["trafico"] < 0.2 * UMBRAL_CAMINO[max(1, t["nivel"])]:
                 t["bajo"] = t.get("bajo", 0) + 1
             else:

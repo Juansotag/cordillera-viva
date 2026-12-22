@@ -49,6 +49,11 @@ MINERALES = {
 }
 
 
+# lo que cuesta montar el puesto de cada minero (batea, pailas de sal, horno de cal, madera del socavón) y abrir la mina
+# la primera vez (el socavón o el horno)
+INVERSION_MINA = {"oro": 3.0, "arena": 5.0, "sal": 25.0, "caliza": 40.0, "carbon": 50.0}
+APERTURA_MINA = {"oro": 0.0, "arena": 0.0, "sal": 40.0, "caliza": 100.0, "carbon": 150.0}
+
 ARTICULO = {"cafe": "el café", "cacao": "el cacao", "maiz": "el maíz", "frijol": "el fríjol", "papa": "la papa",
             "platano": "el plátano", "yuca": "la yuca", "cana": "la caña", "tabaco": "el tabaco", "fique": "el fique",
             "arracacha": "la arracacha", "hortalizas": "las hortalizas"}
@@ -1267,7 +1272,7 @@ class Fase2:
                     ii, jj = np.nonzero(w)
                     if len(ii):
                         k = int(rg.integers(0, len(ii)))
-                        ley = float(np.exp(math.log(0.35) + 0.7 * rg.standard_normal()))
+                        ley = float(np.exp(math.log(0.5) + 0.7 * rg.standard_normal()))
                         Y.append({"tipo": "oro", "i": ci * self.fc + int(ii[k]), "j": cj * self.fc + int(jj[k]), "ley": ley,
                                   "reserva": ley * 6000})
         def elige(mask, n, tipo, ley, reserva):
@@ -1319,7 +1324,12 @@ class Fase2:
         f_res = max(0.2, 1 - y["extraido"] / max(y["reserva"], 1))
         B = self.E["bienes"][bien]
         if y["tipo"] == "sal":
-            precio = self.p_ext["sal"] * (1 + self.E["mercado"]["margen_importacion"])
+            # la sal se vende primero dentro del territorio (al precio de traerla de afuera); lo que pase de un año de
+            # consumo sale a venderse afuera, al precio de la puerta menos el flete
+            consumo = max(1.0, sum(1 for v in self.p_vivo if v) * self.E["consumo"]["sal_persona_anio"])
+            local = max(0.0, 1 - getattr(self, "sal_local", 0.0) / consumo)
+            precio = local * self.p_ext["sal"] * (1 + self.E["mercado"]["margen_importacion"]) + \
+                (1 - local) * max(0.0, self.p_ext["sal"] - self._cpuerta(h.casa))
         elif y["tipo"] == "arena":
             precio = B["precio"] if self.pool_materiales > 5 else 0.0
         else:
@@ -1335,18 +1345,36 @@ class Fase2:
                 y["mineros"] = max(0, y["mineros"] - 1)
                 h.historia.append((self.semana, f"Deja la mina de {MINERALES[y['tipo']][2]}: ya no paga."))
             return
-        if libre_anual < 30:
+        if libre_anual < 30 or getattr(h, "pescador", False):
             return
         i, j = divmod(h.casa, self.nx)
-        mejor, mv = None, 1.25 * self.salario
+        # barequeo: el que no tiene tierra o pasa hambre se va a la quebrada aunque el oro pague menos que un jornal
+        pobre = not h.lotes or h.comida_ratio < 0.85
+        cand = []
         for y in self.yacimientos:
             if not y["descubierto"] or math.hypot(i - y["i"], j - y["j"]) * self.dx > 2500:
                 continue
             if y["mineros"] >= (6 if y["tipo"] in ("oro", "sal") else 10):
                 continue
+            ref = (0.6 if (y["tipo"] == "oro" and pobre) else 1.0) * self.salario
             v = self._valor_mineria(y, h)
-            if v > mv:
-                mejor, mv = y, v
+            if v > 1.25 * ref:
+                cand.append((v, y, ref))
+        mejor = None
+        for v, y, ref in sorted(cand, key=lambda c: -c[0]):
+            # montar el puesto cuesta (batea, pailas, horno, socavón) y abrir la mina la primera vez cuesta más: solo si
+            # lo que gana por encima de un jornal lo paga en dos años; si no tiene la plata, pide prestado
+            costo = INVERSION_MINA[y["tipo"]] + (0 if y["abierto"] else APERTURA_MINA[y["tipo"]])
+            if (v - ref) * 0.8 * libre_anual * 2 < costo:
+                continue
+            if h.dinero < costo + 2:
+                self._prestar(h, costo + 2 - h.dinero, f"para montar la mina de {MINERALES[y['tipo']][2]}")
+            if h.dinero < costo:
+                continue
+            h.dinero -= costo
+            self.contador["importaciones"] = self.contador.get("importaciones", 0) + costo
+            mejor = y
+            break
         if mejor is not None:
             h.minero = mejor["id"]
             mejor["mineros"] += 1
@@ -1367,11 +1395,15 @@ class Fase2:
         bien = MINERALES[y["tipo"]][0]
         f_res = max(0.2, 1 - y["extraido"] / max(y["reserva"], 1))
         q = jornales * y["ley"] * f_res
+        if y["tipo"] == "oro":                          # el oro de aluvión es suerte: unas semanas sale más, otras nada
+            q *= float(self.rng.lognormal(-0.18, 0.6))
         y["extraido"] += q
         self.contador[f"prod_{bien}"] = self.contador.get(f"prod_{bien}", 0) + q
         B = self.E["bienes"][bien]
         if y["tipo"] == "sal":
-            self.sal_local += q
+            self.sal_local += q                           # se le paga cuando se vende (fase 6)
+            if hasattr(self, "sal_dueno"):
+                self.sal_dueno[h.id] = self.sal_dueno.get(h.id, 0.0) + q
             ingreso = 0.0
         elif y["tipo"] == "arena":
             ingreso = min(self.pool_materiales, q * B["precio"])
@@ -1379,6 +1411,8 @@ class Fase2:
         else:
             ingreso = q * max(0.0, self.p_ext[bien] - self._cpuerta(h.casa) * B.get("kg_unidad", 1.0))
             self.contador["exportaciones"] = self.contador.get("exportaciones", 0) + q * self.p_ext[bien]
+            if hasattr(self, "_exportado"):
+                self._exportado(bien, q)
         h.dinero += ingreso
         h.ingreso_sem += ingreso
         self._impuesto(h, ingreso)

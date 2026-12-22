@@ -2201,6 +2201,7 @@ def _cargar_corredor(mid, pid):
         if not err:
             p._preparar_orillas(tr)
     p._migrar_fase4()                                # plano urbano y árboles introducidos (fase 4)
+    p._migrar_fase6()                                # crédito, flete variable, pesca de oficio (fase 6)
     c = territorio.Corredor(p, carpeta)
     with _CANDADO_P:
         PARTIDAS.setdefault((mid, pid), c)

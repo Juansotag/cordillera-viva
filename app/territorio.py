@@ -24,6 +24,7 @@ import territorio2 as T2
 import territorio3 as T3
 import territorio4 as T4
 import territorio5 as T5
+import territorio6 as T6
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SEM_ANIO = 52
@@ -104,7 +105,7 @@ class Hogar:
     __slots__ = ("id", "apellido", "miembros", "dinero", "despensa", "casa", "lotes", "reses", "mulas", "herr_sem",
                  "semilla", "fertil", "bienestar", "sem_mal", "llego", "mercado", "arriero", "ingreso_sem", "comida_ratio",
                  "padres", "hijos_hogares", "libre", "contratado", "historia", "fundador", "vivo", "serv", "minero",
-                 "carga_m", "carga_g", "espera_lote", "gallinas", "cerdos", "cerdo_sem")
+                 "carga_m", "carga_g", "espera_lote", "gallinas", "cerdos", "cerdo_sem", "deuda", "mora", "pescador")
 
     def __init__(self, id_, apellido, semana):
         self.id, self.apellido = id_, apellido
@@ -135,9 +136,12 @@ class Hogar:
         self.espera_lote = -1
         self.gallinas = self.cerdos = 0
         self.cerdo_sem = 0.0
+        self.deuda = 0.0
+        self.mora = 0
+        self.pescador = False
 
 
-class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
+class Partida(T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
     """Estado completo de una partida. Se avanza con paso(); todo lo aleatorio sale de self.rng (repetible)."""
     _ESTACION = ESTACION
 
@@ -180,6 +184,7 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         self.perfil_v = 1
         self._preparar_orillas(tr)
         self._catalogo_series()
+        self._init_fase6()
         self._puertas_iniciales()
         self._recalcular_transporte()
         if hasattr(self, "_pedir_acceso"):              # la vía que une la puerta con el mundo de afuera
@@ -484,7 +489,7 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                 mercados.append({"tipo": "pueblo", "ref": a["id"], "i": a["i"], "j": a["j"], "nombre": a["nombre"]})
         fuentes = [int((m["i"] // self.fc) * nx + m["j"] // self.fc) for m in mercados]
         D, self.pred = dijkstra(G, indices=fuentes, return_predecessors=True)   # [mercado, celda] km equivalentes
-        tarifa = M["tarifa_kg_km"]
+        tarifa = self._tarifa()
         self.km_mercado = D
         self.c_puerta = D[0].reshape(ny, nx) * tarifa        # $/kg a la puerta principal
         if len(self.puertas) > 1:
@@ -946,6 +951,7 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
             self._asentamientos_mes()
             self._urbano_mes()
             self._trafico_mes()
+            self._mes_fase6()
             self._estado_mes()
             self._plagas_mes()
             self._epidemias_mes()
@@ -993,7 +999,8 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                         self._noticia("precios", f"Se desploma el precio del {B['nombre'].lower()}: ${p_nuevo:.2f} por "
                                                  f"{B['unidad']} en {self.puertas[0]['nombre']}.")
             self.x_ext[g] = float(np.clip(x, -1.2, 1.2))
-            self.p_ext[g] = B["precio"] * math.exp(self.x_ext[g])
+            # el volumen que exporta el territorio baja el precio en la puerta (fase 6)
+            self.p_ext[g] = B["precio"] * math.exp(self.x_ext[g]) * getattr(self, "f_vol", {}).get(g, 1.0)
 
     def _frontera(self):
         """Fracción de la tierra utilizable que sigue libre (monte, rastrojo o abierto sin dueño)."""
@@ -1091,6 +1098,10 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                 j_m = libre * 0.8
                 self._minar_semana(h, j_m)
                 libre -= j_m
+            elif getattr(h, "pescador", False) and libre > 0.5:
+                j_p = libre * 0.8
+                self._pescar_semana(h, j_p)
+                libre -= j_p
             if libre < 0 and h.dinero > 5:
                 demanda_j[h.id] = demanda_j.get(h.id, 0) + min(-libre, h.dinero / max(self.salario, 0.1) * 0.5)
             elif libre > 1:
@@ -1119,6 +1130,7 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                         self._impuesto(h, ingreso)
                         self.contador["exportaciones"] = self.contador.get("exportaciones", 0) + ingreso
                         self.contador["prod_ganado"] = self.contador.get("prod_ganado", 0) + vivas
+                        self._exportado("ganado", vivas)
             if hasattr(self, "canales"):                    # gallinas y cerdos del patio (fase 4)
                 self._patio_semana(h, nuevo_mes)
             else:
@@ -1150,6 +1162,7 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                     prod_com += c["rend_kg_ha"] * lt.ha * rinde * ciclos * B["raciones_kg"]
         libre_anual = (cap - carga) * 52
         self._decidir_mineria(h, libre_anual)
+        self._decidir_pesca(h, libre_anual)
         if not tumbando and libre_anual > 25:
             if prod_com < necesidad * 1.1:
                 self._abrir_lote(h, "comida")
@@ -1157,13 +1170,18 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                 self._abrir_lote(h, "venta")
         precio_res = self.p_ext["ganado"] * (1 + self.E["mercado"]["margen_importacion"])
         cultivado = sum(self.lotes[l].ha for l in h.lotes if self.lotes[l].estado == "cultivo")
-        if h.dinero > 3 * precio_res and not tumbando and cultivado >= 0.5 and self.semana - h.llego > 52:
+        # con crédito (fase 6): cuenta también lo que le prestarían, con la finca y el ganado de garantía
+        cupo = self._cupo(h)
+        if h.dinero + cupo > 3 * precio_res and not tumbando and cultivado >= 0.5 and self.semana - h.llego > 52:
             pot = sum(self.lotes[l].ha for l in h.lotes if self.lotes[l].estado == "potrero")
             if pot * self.E["potrero"]["reses_ha"] <= h.reses + 1:
-                if self.rng.random() < 0.25:
+                if h.dinero > 3 * precio_res and self.rng.random() < 0.25:
                     self._abrir_lote(h, "potrero")
             else:
-                compra = int(min(pot * self.E["potrero"]["reses_ha"] - h.reses, (h.dinero - 2 * precio_res) // precio_res))
+                compra = int(min(pot * self.E["potrero"]["reses_ha"] - h.reses, (h.dinero + cupo - 2 * precio_res) // precio_res))
+                if compra > 0 and compra * precio_res > h.dinero - 1:
+                    self._prestar(h, compra * precio_res - h.dinero + 1, "para comprar ganado")
+                    compra = int(min(compra, (h.dinero - 1) // precio_res))
                 if compra > 0:
                     h.reses += compra
                     h.dinero -= compra * precio_res
@@ -1209,8 +1227,13 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         if h.arriero and self._n_arrieros() > 1.3 * hacen_falta + 1 and self.rng.random() < 0.08:
             h.arriero = False
             h.historia.append((self.semana, "Deja la arriería: hay demasiadas recuas para la carga que hay."))
-        if (not h.arriero and h.dinero > 3 * self.p_ext["mulas"] and self.rng.random() < 0.3
+        costo_mulas = 2 * self.p_ext["mulas"] * (1 + self.E["mercado"]["margen_importacion"])
+        if (not h.arriero and h.dinero + self._cupo(h) > 1.5 * costo_mulas and self.rng.random() < 0.3
                 and self._n_arrieros() < hacen_falta and pool_anual / (1 + self._n_arrieros()) > 45 * self.salario * 1.5):
+            if h.dinero < costo_mulas + 5:
+                self._prestar(h, costo_mulas + 5 - h.dinero, "para comprar mulas")
+            if h.dinero < costo_mulas:
+                return
             h.arriero = True
             h.mulas += 2
             h.dinero -= 2 * self.p_ext["mulas"] * (1 + self.E["mercado"]["margen_importacion"])
@@ -1298,6 +1321,7 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                         self.pool_transporte += q * cp
                         self.contador["exportaciones"] = self.contador.get("exportaciones", 0) + q * self.p_ext[g]
                         self.contador["transporte"] = self.contador.get("transporte", 0) + q * cp
+                        self._exportado(g, q)
                 elif grupo == "comida":
                     reserva = C["reserva_sem"] * nec if B[g]["perdida_sem"] < 0.05 else 2 * nec
                     sobra_rac = rac - reserva
@@ -1313,6 +1337,8 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                     m["S"][g] += q
             # compras de comida: si la despensa no alcanza para unas semanas
             falta = C["comida_compra_sem"] * nec - rac
+            if falta > 0 and h.dinero <= 0.5 and h.comida_ratio < 0.85:
+                self._fiado(h, falta)                     # la tienda fía un poco (fase 6)
             if falta > 0 and h.dinero > 0.5:
                 g = min(self.comidas, key=lambda x: (m["p"][x] + cm) / B[x]["raciones_kg"] + (0 if B[x]["perdida_sem"] < 0.2 else 0.05))
                 q = min(falta / B[g]["raciones_kg"], h.dinero / (m["p"][g] + cm))
@@ -1334,9 +1360,13 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
                         continue
                     h.dinero -= q * precio
                     kg_g += q * B[g].get("kg_unidad", 1.0)
-                    if g == "sal" and self.sal_local >= q:
-                        self.sal_local -= q                       # sal de las minas del territorio
-                        continue
+                    if g == "sal":
+                        # sal de las minas del territorio: lo que paga el hogar (sin el flete) le llega al salinero
+                        local = self._vender_sal_local(q, self.p_ext["sal"] * (1 + self.E["mercado"]["margen_importacion"]))
+                        self.pool_transporte += local * cm
+                        q -= local
+                        if q <= 1e-9:
+                            continue
                     self.contador["importaciones"] = self.contador.get("importaciones", 0) + q * self.p_ext[g]
                     if g == "herramientas" and q >= 1:
                         h.herr_sem = 0
@@ -1946,6 +1976,7 @@ class Partida(T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
         self._registrar_fase2(put)
         self._registrar_fase3(put)
         self._registrar_fase4(put)
+        self._registrar_fase6(put)
 
     # ------------------------------------------------------------------ vistas para la página
     def resumen(self):

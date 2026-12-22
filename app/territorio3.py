@@ -141,6 +141,8 @@ class Fase3:
     def _K_peces(self):
         area = self.rio_c * self.dx * self.dx                                      # m² de agua
         monte = self._gruesa(((self.uso == 0) | (self.uso == 1) | (self.uso == 2)).astype(np.float32))
+        if hasattr(self, "rec_c"):                       # fase 6: pesa también el monte de toda la cuenca de arriba
+            monte = 0.5 * monte + 0.5 * self._monte_cuenca()
         sed = getattr(self, "sedimento_c", np.zeros_like(area))
         return (area * 0.008 * (0.55 + 0.45 * monte) * (1 - 0.7 * np.clip(sed, 0, 1))).astype(np.float64)
 
@@ -340,11 +342,14 @@ class Fase3:
 
     def _peces_mes(self):
         # lavado de las minas de río: ensucia la celda gruesa de la mina y las vecinas
-        sed = np.zeros((self.nyc, self.nxc))
-        for y in getattr(self, "yacimientos", []):
-            if y["tipo"] in ("oro", "arena") and y["mineros"] > 0:
-                ci, cj = y["i"] // self.fc, y["j"] // self.fc
-                sed[max(0, ci - 3):ci + 4, max(0, cj - 3):cj + 4] += 0.15 * y["mineros"]
+        if hasattr(self, "_sedimento_rios"):             # fase 6: baja por el cauce y suma la tierra de la cuenca pelada
+            sed = self._sedimento_rios()
+        else:
+            sed = np.zeros((self.nyc, self.nxc))
+            for y in getattr(self, "yacimientos", []):
+                if y["tipo"] in ("oro", "arena") and y["mineros"] > 0:
+                    ci, cj = y["i"] // self.fc, y["j"] // self.fc
+                    sed[max(0, ci - 3):ci + 4, max(0, cj - 3):cj + 4] += 0.15 * y["mineros"]
         self.sedimento_c = np.clip(0.8 * getattr(self, "sedimento_c", sed) + 0.2 * np.clip(sed, 0, 1), 0, 1)
         if self.sedimento_c.max() > 0.4 and "rio_turbio" not in self.hitos:
             self.hitos.add("rio_turbio")
@@ -355,9 +360,9 @@ class Fase3:
         N += 0.8 / 12 * N * (1 - N / np.maximum(K, 1e-6))
         N = np.where(K > 0, np.clip(N, 0.02 * K, None), 0)
         N = np.minimum(N, K * 1.05)
-        pescado = 0.0
+        pescado = float(getattr(self, "pesca_of_mes", 0.0))     # lo de los pescadores de oficio (se suma cada semana)
         for h in self.hogares.values():
-            if not h.vivo or h.casa < 0:
+            if not h.vivo or h.casa < 0 or getattr(h, "pescador", False):
                 continue
             if self.dist_agua.flat[h.casa] > 600 or self.rng.random() >= (0.3 + (0.4 if h.comida_ratio < 0.9 else 0)):
                 continue
