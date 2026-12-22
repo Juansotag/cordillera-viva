@@ -1,9 +1,49 @@
+// ---------------------------------------------------------------- íconos del mapa (los comparten el mapa 2D y el minimapa 3D)
+// Puertos, muelles y embarcaderos, entradas por tierra, minas, bancos y servicios públicos, en (X, Y) px con radio r px.
+const COLOR_MINA_MAPA = { oro: "#e3b32c", carbon: "#1e1e1e", sal: "#f4f4f0", caliza: "#d9d6cc", arena: "#c7ad84" };
+const SERV_MAPA = {               // letra, color
+  escuela: ["E", "#e0a526"], puesto_salud: ["+", "#d6453d"], hospital: ["H", "#b3261e"], alcaldia: ["A", "#6b4fa0"],
+  estacion_policia: ["P", "#3e5a73"], inspeccion: ["I", "#58738c"], carcel: ["C", "#555"], banco: ["$", "#2e7d4f"] };
+function iconoMapa(g, tipo, X, Y, r, chico) {
+  g.save(); g.lineJoin = "round"; g.setLineDash([]);
+  const borde = () => { g.lineWidth = Math.max(1.2, r / 4); g.strokeStyle = "#1e2b2f"; g.stroke(); };
+  const caja = (col, rr) => { g.beginPath(); g.rect(X - rr, Y - rr, 2 * rr, 2 * rr); g.fillStyle = col; g.fill(); borde(); };
+  const letra = (t, col) => { g.fillStyle = col; g.font = `700 ${Math.round(r * 1.45)}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(t, X, Y + r * 0.08); };
+  if (tipo === "puerto_mar" || tipo === "puerto_rio") {           // ancla blanca en un círculo azul
+    g.beginPath(); g.arc(X, Y, r * 1.15, 0, 7); g.fillStyle = tipo === "puerto_mar" ? "#173f6b" : "#1f6b9b"; g.fill(); borde();
+    g.strokeStyle = "#fff"; g.lineWidth = Math.max(1.2, r / 4.5); g.lineCap = "round";
+    g.beginPath(); g.moveTo(X, Y - r * 0.65); g.lineTo(X, Y + r * 0.6); g.moveTo(X - r * 0.35, Y - r * 0.3); g.lineTo(X + r * 0.35, Y - r * 0.3); g.stroke();
+    g.beginPath(); g.arc(X, Y + r * 0.05, r * 0.55, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+  } else if (tipo === "muelle") {                                  // muelle (municipio) o embarcadero (vecinos): tabla sobre el agua
+    const rr = chico ? r * 0.75 : r;
+    caja(chico ? "#7fbfe0" : "#2f86c2", rr);
+    g.fillStyle = "#fff"; g.fillRect(X - rr * 0.65, Y - rr * 0.18, rr * 1.3, rr * 0.36);
+  } else if (tipo === "parada" || tipo === "terminal" || tipo === "estacion") {
+    caja("#1e2b2f", r); g.fillStyle = "#fafbf9";
+    if (tipo === "estacion") { g.fillRect(X - r * 0.6, Y - r * 0.35, r * 1.2, r * 0.2); g.fillRect(X - r * 0.6, Y + r * 0.15, r * 1.2, r * 0.2); }
+    else if (tipo === "terminal") g.fillRect(X - r * 0.55, Y - r * 0.55, r * 1.1, r * 1.1);
+    else g.fillRect(X - r * 0.45, Y - r * 0.45, r * 0.9, r * 0.9);
+  } else if (tipo.startsWith("mina_")) {
+    g.beginPath(); g.moveTo(X, Y - r); g.lineTo(X + r, Y); g.lineTo(X, Y + r); g.lineTo(X - r, Y); g.closePath();
+    g.fillStyle = COLOR_MINA_MAPA[tipo.slice(5)] || "#888"; g.fill(); borde();
+  } else if (SERV_MAPA[tipo]) {
+    const [t, col] = SERV_MAPA[tipo];
+    g.beginPath(); g.roundRect ? g.roundRect(X - r, Y - r, 2 * r, 2 * r, r * 0.3) : g.rect(X - r, Y - r, 2 * r, 2 * r);
+    g.fillStyle = col; g.fill(); borde(); letra(t, "#fff");
+  } else { g.beginPath(); g.arc(X, Y, r * 0.7, 0, 7); g.fillStyle = "#888"; g.fill(); borde(); }
+  g.restore();
+}
+window.iconoMapa = iconoMapa;
+window.SERV_MAPA = SERV_MAPA;
+
 // ---------------------------------------------------------------- simulador de uso del territorio (pestaña Poblamiento)
 // Usa el mapa abierto en el simulador (variable global `sim`). Todo lo de aquí vive en TER.
 (() => {
   const TER = { mid: null, pid: null, estado: null, noticias: [], nNot: 0, verMapa: -1, tUso: 0, base: null, uso: null,
                 vista: null, sondeo: null, marcando: false, puerta: null, tab: "noticias", filtro: "todas",
-                cat: null, sel: ["poblacion", "ha_bosque", "precio_ext_cafe", "lluvia_12m_mm"], tSeries: 0, ficha: null };
+                cat: null, sel: ["poblacion", "ha_bosque", "precio_ext_cafe", "lluvia_12m_mm"], tSeries: 0, ficha: null,
+                capas: { senderos: true, transporte: true, minas: true, servicios: true } };
+  try { Object.assign(TER.capas, JSON.parse(localStorage.getItem("ter_capas") || "{}")); } catch (e) {}
   window.TER = TER;
   const q = id => document.getElementById(id);
   const nf = (v, d = 0) => (v == null || !isFinite(v)) ? "—" : Number(v).toLocaleString("es", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -56,6 +96,12 @@
         <canvas id="ter-canvas"></canvas>
         <div class="ter-vacio" id="ter-vacio" hidden></div>
         <div class="ter-zoom"><button id="ter-mas" title="Acercar">+</button><button id="ter-menos" title="Alejar">−</button><button id="ter-todo" title="Ver todo el mapa">⤢</button></div>
+        <div class="ter-capas" id="ter-capas" hidden><b>Capas</b>
+          <label title="De cada casa, mina o muelle al camino más cercano"><input type="checkbox" data-capa="senderos">Senderos</label>
+          <label title="Puertos, muelles, embarcaderos y las entradas por tierra"><input type="checkbox" data-capa="transporte">Puertos y entradas</label>
+          <label title="Minas abiertas y yacimientos descubiertos"><input type="checkbox" data-capa="minas">Minas</label>
+          <label title="Escuelas, puestos de salud, alcaldía, policía, hospital y bancos"><input type="checkbox" data-capa="servicios">Servicios y bancos</label>
+        </div>
         <div class="ter-leyenda" id="ter-leyenda"></div>
         <div class="ter-aviso" id="ter-aviso" hidden></div>
       </section>
@@ -78,6 +124,10 @@
     q("ter-f-puerta").onclick = () => { TER.marcando = !TER.marcando; q("ter-canvas").classList.toggle("marcando", TER.marcando);
       aviso(TER.marcando ? "Haz clic en el mapa donde va la puerta (mejor cerca de un borde; queda en tierra firme a unos 100 m adentro)." : ""); };
     document.querySelectorAll(".ter-tabs button").forEach(b => b.onclick = () => pestana(b.dataset.t));
+    q("ter-capas").querySelectorAll("[data-capa]").forEach(c => {
+      c.checked = !!TER.capas[c.dataset.capa];
+      c.onchange = () => { TER.capas[c.dataset.capa] = c.checked; try { localStorage.setItem("ter_capas", JSON.stringify(TER.capas)); } catch (e) {} dibujar(); };
+    });
     q("ter-mas").onclick = () => zoom(1.5); q("ter-menos").onclick = () => zoom(1 / 1.5); q("ter-todo").onclick = () => { TER.vista = null; dibujar(); };
     eventosMapa();
     new ResizeObserver(() => dibujar()).observe(q("ter-hoja"));
@@ -239,7 +289,22 @@
     const cam = (L.caminos || []).map(n => { const c = CAMINOS[n]; return `<span><i style="height:${Math.max(2, c[1])}px;width:16px;border-radius:0;background:${c[0]}"></i>${NOM_CAMINO[n]}</span>`; });
     if (cam.length) {
       cam.push(`<span title="Lo abren los vecinos con jornales; se ve punteado hasta que lo terminan"><i style="height:0;width:16px;border-radius:0;border-top:2px dotted rgba(30,43,47,.75);background:none"></i>Trocha en obra</span>`);
-      cam.push(`<span title="De cada casa al camino más cercano (se ven de cerca)"><i style="height:0;width:16px;border-radius:0;border-top:2px dashed #7a5230;background:none"></i>Sendero</span>`);
+      cam.push(`<span title="De cada casa, mina o muelle al camino más cercano"><i style="height:0;width:16px;border-radius:0;border-top:2px dashed #7a5230;background:none"></i>Sendero</span>`);
+    }
+    const f2 = TER.estado && TER.estado.f2, ic = (tipo, txt, chico) => {
+      const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d"); iconoMapa(g, tipo, 16, 16, 11, chico);
+      return `<span><img src="${c.toDataURL()}" width="14" height="14" alt="">${txt}</span>`; };
+    if (f2) {
+      const tiposO = new Set((f2.obras || []).map(o => o.tipo + (o.chico ? "*" : "")));
+      const NOM_O = { puerto_mar: "Puerto marítimo", puerto_rio: "Puerto fluvial", "muelle": "Muelle (municipio)", "muelle*": "Embarcadero (vecinos)",
+                      parada: "Parada de mulas", terminal: "Terminal terrestre", estacion: "Estación de tren" };
+      for (const t of Object.keys(NOM_O)) if (tiposO.has(t)) cam.push(ic(t.replace("*", ""), NOM_O[t], t.endsWith("*")));
+      const NOM_S = { escuela: "Escuela", puesto_salud: "Puesto de salud", hospital: "Hospital", alcaldia: "Alcaldía", estacion_policia: "Policía",
+                      inspeccion: "Inspección", carcel: "Cárcel" };
+      const tiposS = new Set((f2.servicios || []).map(s_ => s_.tipo));
+      for (const t of Object.keys(NOM_S)) if (tiposS.has(t)) cam.push(ic(t, NOM_S[t]));
+      if ((f2.bancos || []).length) cam.push(ic("banco", "Banco"));
+      if ((f2.minas || []).length) cam.push(ic("mina_oro", "Mina (color según el mineral)"));
     }
     el.innerHTML = usos.join("") + cam.join("") || `<span class="nota">Todavía no hay nada sembrado.</span>`;
   }
@@ -288,7 +353,7 @@
       const hayTrazos = f2.trazados && f2.trazados.length;
       // senderos de las casas, a cualquier zoom: los mismos que cobra la economía. De lejos van como una línea fina
       // continua; de cerca, punteados con su borde claro
-      if (f2.senderos) {
+      if (f2.senderos && TER.capas.senderos) {
         const trazo = () => { g.beginPath(); for (const xy of f2.senderos) xy.forEach(([x, y], k) => { const [X, Y] = P(x, y); k ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); };
         if (v.s > 450) {
           g.setLineDash([]); g.strokeStyle = "rgba(250, 246, 236, .8)"; g.lineWidth = 3.2; trazo();
@@ -332,10 +397,19 @@
         if (c[5]) { g.setLineDash([2, 3]); g.strokeStyle = "#e0261a"; g.lineWidth = 3; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
       }
       g.setLineDash([]);
-      for (const m of f2.minas) {
-        const [X, Y] = P(m.x, m.y);
-        g.beginPath(); g.moveTo(X, Y - 6); g.lineTo(X + 6, Y); g.lineTo(X, Y + 6); g.lineTo(X - 6, Y); g.closePath();
-        g.fillStyle = COLOR_MINA[m.tipo] || "#888"; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "#1e2b2f"; g.stroke();
+      const rI = Math.max(4.5, Math.min(8, 3 + v.s / 120));        // tamaño de los íconos según el zoom
+      if (TER.capas.minas) for (const m of f2.minas) { const [X, Y] = P(m.x, m.y); iconoMapa(g, "mina_" + m.tipo, X, Y, rI); }
+      if (TER.capas.transporte) for (const o of f2.obras || []) {
+        if (o.tipo.startsWith("mina_")) continue;
+        const [X, Y] = P(o.x, o.y); iconoMapa(g, o.tipo, X, Y, o.tipo.startsWith("puerto") ? rI * 1.1 : rI, o.chico);
+      }
+      if (TER.capas.servicios) {
+        const vistos = {};                                // varios servicios en la misma celda: se corren un poco
+        for (const s_ of [...(f2.servicios || []), ...(f2.bancos || []).map(b => ({ ...b, tipo: "banco" }))]) {
+          let [X, Y] = P(s_.x, s_.y); const k = Math.round(X / 6) + "," + Math.round(Y / 6), n = vistos[k] = (vistos[k] || 0) + 1;
+          if (n > 1) X += (n - 1) * rI * 1.6;
+          iconoMapa(g, s_.tipo, X, Y, rI * 0.95);
+        }
       }
       const sem = TER.estado.resumen.semana;
       for (const e of f2.eventos_recientes) {
@@ -360,8 +434,9 @@
     for (const p of pueblos) {
       if (!p.vivo) continue;
       const [X, Y] = P(p.x, p.y);
-      if (p.nivel < 0) {                           // puerta
-        g.fillStyle = "#1e2b2f"; g.fillRect(X - 6, Y - 6, 12, 12); g.fillStyle = "#fafbf9"; g.fillRect(X - 3, Y - 3, 6, 6);
+      if (p.nivel < 0) {                           // puerta (con la capa de transporte la dibuja su ícono)
+        if (TER.capas.transporte && f2 && (f2.obras || []).length) { /* su ícono ya está */ } else {
+        g.fillStyle = "#1e2b2f"; g.fillRect(X - 6, Y - 6, 12, 12); g.fillStyle = "#fafbf9"; g.fillRect(X - 3, Y - 3, 6, 6); }
       } else {
         const r = 3 + 1.6 * p.nivel, cab = f2 && f2.municipio && f2.municipio.cabecera === p.id;
         g.beginPath(); g.arc(X, Y, r, 0, 6.283); g.fillStyle = cab ? "#1e2b2f" : "#fafbf9"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#1e2b2f"; g.stroke();
@@ -375,7 +450,7 @@
     }
     if (TER.puerta && !TER.pid) { const [X, Y] = P(...TER.puerta); g.fillStyle = "#1e2b2f"; g.fillRect(X - 6, Y - 6, 12, 12); }
     if (TER.marca) { const [X, Y] = P(...TER.marca); g.beginPath(); g.arc(X, Y, 9, 0, 6.283); g.lineWidth = 2.5; g.strokeStyle = "#c0281c"; g.stroke(); }
-    q("ter-leyenda").hidden = !TER.pid;
+    q("ter-leyenda").hidden = q("ter-capas").hidden = !TER.pid;
   }
   function aKm(ev) {
     const cv = q("ter-canvas"), r = cv.getBoundingClientRect(), v = TER.vista;

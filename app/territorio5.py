@@ -372,6 +372,15 @@ class Fase5:
             return min(base, float(self.c_puerta.flat[s[1]]) + s[0] * self._tarifa())
         return base
 
+    def _sitio_carga(self, h):
+        """Celda fina de donde sale la carga para vender del hogar: la mina si es minero (el mineral sale de la bocamina
+        por su sendero), si no la casa."""
+        m = getattr(h, "minero", None)
+        Y = getattr(self, "yacimientos", [])
+        if m is not None and 0 <= m < len(Y) and Y[m].get("abierto"):
+            return int(Y[m]["i"]) * self.nx + int(Y[m]["j"])
+        return h.casa
+
     def _origen_carga(self, flat):
         """Celda gruesa por donde la carga de la casa entra al grafo: su sendero si le conviene, si no su propia celda."""
         i, j = divmod(int(flat), self.nx)
@@ -526,7 +535,45 @@ class Fase5:
             if k not in vivos:
                 del S[k]
         self._send_casa = {s["casa"]: (s["kmeq"], s["nodo"]) for s in S.values() if s.get("nodo") is not None}
-        return hechos
+        n_o = self._actualizar_senderos_obras(hechos)
+        for s in getattr(self, "senderos_o", {}).values():   # la mina y el muelle también salen por su sendero
+            if s.get("nodo") is not None:
+                self._send_casa[s["flat"]] = (s["kmeq"], s["nodo"])
+        return hechos + n_o
+
+    def _sitios_obras(self):
+        """Obras que necesitan su sendero al camino: minas abiertas y muelles o embarcaderos (abiertos o en obra).
+        {clave: celda fina}."""
+        out = {}
+        for y in getattr(self, "yacimientos", []):
+            if y.get("abierto"):
+                out[f"mina{y['id']}"] = int(y["i"]) * self.nx + int(y["j"])
+        for k, n in enumerate(getattr(self, "nodos_agua", [])):
+            s_ = n.get("sitio")
+            if s_ and n.get("estado") in ("abierto", "construyendo"):
+                out[f"agua{k}"] = int(s_[0]) * self.nx + int(s_[1])
+        return out
+
+    def _actualizar_senderos_obras(self, cambio_casas=0):
+        """Senderos de las minas y de los muelles o embarcaderos al camino (pueden juntarse con los de las casas). Se
+        rehacen si la obra es nueva, si cambió la red o si cambiaron los senderos de las casas. Devuelve cuántos rehízo."""
+        sitios = self._sitios_obras()
+        O = self.senderos_o = getattr(self, "senderos_o", {})
+        for k in list(O):
+            if k not in sitios or O[k].get("flat") != sitios[k]:
+                del O[k]
+        rv = getattr(self, "red_ver", 0)
+        pend = [k for k in sitios if k not in O or (O[k].get("ver") != rv) or cambio_casas]
+        if not pend:
+            return 0
+        geo = self._geo_red()
+        S = getattr(self, "senderos_h", {})
+        vivos = {h.id for h in self.hogares.values() if h.vivo and h.casa >= 0}
+        otros = self._indice_senderos(S, vivos)
+        for k in pend:
+            r = self._calc_sendero(sitios[k], geo, otros)
+            O[k] = {**(r or {"xy": None, "kmeq": None, "nodo": None, "tid": None}), "flat": sitios[k], "ver": rv}
+        return len(pend)
 
     def _indice_senderos(self, S, vivos):
         """Puntos (m) de los senderos hechos, con lo que cuesta de cada uno al camino (km equivalentes) y su llegada."""
@@ -566,7 +613,8 @@ class Fase5:
     def senderos_xy(self):
         """Los senderos como polilíneas [[x, y] km] (para el mapa 2D)."""
         urb = getattr(self, "casa_urb", {})              # en el casco se camina por las calles
-        return [s["xy"] for k, s in getattr(self, "senderos_h", {}).items() if s.get("xy") and len(s["xy"]) >= 2 and k not in urb]
+        out = [s["xy"] for k, s in getattr(self, "senderos_h", {}).items() if s.get("xy") and len(s["xy"]) >= 2 and k not in urb]
+        return out + [s["xy"] for s in getattr(self, "senderos_o", {}).values() if s.get("xy") and len(s["xy"]) >= 2]
 
     def senderos_vista(self):
         """Los senderos de las casas, como tramos [x0, y0, x1, y1] km (los mismos que cobra la economía)."""
@@ -575,6 +623,11 @@ class Fase5:
         for k, s in getattr(self, "senderos_h", {}).items():
             if k in urb:
                 continue
+            xy = s.get("xy")
+            if xy and len(xy) >= 2:
+                for a, b in zip(xy[:-1], xy[1:]):
+                    out.append([a[0], a[1], b[0], b[1]])
+        for s in getattr(self, "senderos_o", {}).values():   # minas y muelles
             xy = s.get("xy")
             if xy and len(xy) >= 2:
                 for a, b in zip(xy[:-1], xy[1:]):
@@ -609,7 +662,7 @@ class Fase5:
         quien = {}
         for h in self.hogares.values():
             if h.vivo and h.casa >= 0:
-                c = self._origen_carga(h.casa)
+                c = self._origen_carga(self._sitio_carga(h))
                 cm[c] += getattr(h, "carga_m", 0.0) * SEM
                 cg[c] += getattr(h, "carga_g", 0.0) * SEM
                 quien.setdefault(c, []).append(h.id)

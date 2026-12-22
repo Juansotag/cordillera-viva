@@ -1410,7 +1410,7 @@ class Fase2:
             ingreso = min(self.pool_materiales, q * B["precio"])
             self.pool_materiales -= ingreso
         else:
-            ingreso = q * max(0.0, self.p_ext[bien] - self._cpuerta(h.casa) * B.get("kg_unidad", 1.0))
+            ingreso = q * max(0.0, self.p_ext[bien] - self._cpuerta(int(y["i"]) * self.nx + int(y["j"])) * B.get("kg_unidad", 1.0))   # sale de la bocamina
             self.contador["exportaciones"] = self.contador.get("exportaciones", 0) + q * self.p_ext[bien]
             if hasattr(self, "_exportado"):
                 self._exportado(bien, q)
@@ -1511,6 +1511,9 @@ class Fase2:
         return {"caminos": cam, "minas": minas, "eventos_recientes": recientes, "servicios": serv,
                 "municipio": self.municipio, "tren": bool(self.tren), "trazados": traz,
                 "senderos": self.senderos_xy() if hasattr(self, "senderos_xy") else [],
+                "obras": [{k: o[k] for k in ("tipo", "x", "y", "chico", "nombre") if k in o} for o in self.obras_vista()]
+                if hasattr(self, "obras_vista") else [],
+                "bancos": [{"x": b["x"], "y": b["y"], "nombre": b["nombre"]} for b in self.bancos_vista()] if hasattr(self, "bancos_vista") else [],
                 "trazos_pendientes": len(getattr(self, "trazos_pendientes", []))}
 
     def riesgo(self):

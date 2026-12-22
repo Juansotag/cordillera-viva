@@ -943,7 +943,7 @@ dialog .acciones { justify-content: flex-end; }
       </ul>
       <p>Las alturas se muestran a escala real, en la misma escala que las distancias. La hora del día se ajusta en el panel. El relieve se reduce a unas 1.000 celdas en el lado mayor, para que sea fluido en cualquier equipo.</p>
       <p><b>Viajar por la red.</b> En primera persona, <b>V</b> te sube a la vía más cercana (a menos de 80 m) y te lleva según su tipo: a pie por los senderos, en mula por los caminos de herradura, en carro o bus por las carreteras y en tren por el ferrocarril, cada uno con su velocidad y altura de los ojos. Antes de un cruce, el letrero de abajo muestra los ramales: <b>←</b> y <b>→</b> eligen uno y <b>↑</b> sigue de frente. <b>N</b> salta a la próxima parada, <b>Espacio</b> pausa, <b>R</b> da la vuelta y <b>V</b> te baja a la orilla (no en puentes ni túneles). El menú <b>Teletransporte</b> lleva a cualquier parada.</p>
-      <p><b>Primera persona.</b> Empieza donde flota la cámara de la vista 3D, a su altura y mirando hacia donde ella miraba; desde ahí se camina o se vuela. Abajo se ven las coordenadas y qué hay bajo los pies (cobertura, roca, río o lago), y los menús de capas se apagan porque el terreno va con colores naturales. En la esquina, un <b>minimapa</b> circular muestra la capa del mapa alrededor (norte arriba), la vía trazada en rojo y una flecha con tu posición y rumbo; con un clic cambia el alcance entre 300 m, 600 m y 1,5 km.</p>
+      <p><b>Primera persona.</b> Empieza donde flota la cámara de la vista 3D, a su altura y mirando hacia donde ella miraba; desde ahí se camina o se vuela. Abajo se ven las coordenadas y qué hay bajo los pies (cobertura, roca, río o lago), y los menús de capas se apagan porque el terreno va con colores naturales. En la esquina, un <b>minimapa</b> circular muestra la capa del mapa alrededor (norte arriba), la vía trazada en rojo y una flecha con tu posición y rumbo; con un clic cambia el alcance entre 300 m, 600 m y 1,5 km. El minimapa también está en la vista de pájaro: ahí se centra donde mira la cámara y su alcance sigue al zoom (un clic lo cambia entre la cuarta parte, la mitad o todo lo que se ve). Con una partida abierta pinta además las casas como puntos, los senderos, los pueblos con su nombre, los puertos (ancla), los muelles y embarcaderos, las entradas por tierra, las minas (rombo del color del mineral), los bancos ($) y los servicios públicos con su letra: E escuela, + puesto de salud, H hospital, A alcaldía, P policía, I inspección, C cárcel.</p>
 
       <h2 id="g-exportar">Descarga</h2>
       <table>
@@ -963,7 +963,7 @@ dialog .acciones { justify-content: flex-end; }
         <li><b>Abre un mapa</b> en Terreno o en Mis mapas y ve a Poblamiento.</li>
         <li><b>Partida nueva.</b> Elige cuántas familias llegan primero, el tipo de puerta (parada de mulas o estación de tren), si los precios de afuera tienen altibajos fuertes o son más estables, el escenario de cambio climático y la semilla. Puedes marcar la puerta en el mapa; si no, va cerca del punto más bajo y accesible del borde.</li>
         <li><b>Avanza el tiempo</b> con las velocidades. La partida corre en el servidor: puedes cerrar la página y volver. Pausar guarda la partida.</li>
-        <li><b>Lee lo que pasa</b> en las noticias, en el mapa (uso, caminos, senderos, pueblos, riesgos) y en las series de tiempo. El botón de descarga arma un compendio con todas las series, las noticias, los eventos y los asentamientos.</li>
+        <li><b>Lee lo que pasa</b> en las noticias, en el mapa (uso, caminos, senderos, pueblos, riesgos) y en las series de tiempo. Arriba a la izquierda del mapa, <b>Capas</b> prende o apaga los senderos, los puertos y entradas, las minas y los servicios públicos con los bancos; la leyenda de abajo explica cada ícono. El botón de descarga arma un compendio con todas las series, las noticias, los eventos y los asentamientos.</li>
       </ol>
       <p>Las partidas grandes pesan mucho en disco (un mapa de 40 × 20 km puede pasar de 800 MB) y tardan minutos en cargar la primera vez que se abren después de reiniciar el programa. Mientras carga, las demás consultas esperan esa misma carga.</p>
 
@@ -1062,6 +1062,7 @@ dialog .acciones { justify-content: flex-end; }
 
       <h2 id="g-pob-senderos">Senderos de las casas</h2>
       <p>Cada casa a menos de 1,5 km de un camino tiene un sendero hasta él: el camino de costo mínimo en una malla de unos 20 m que sube por lo menos empinado, evita el agua, las casas de otros y los cascos urbanos. Un sendero puede llegar al camino por el sendero de un vecino, si así sale más barato, como se van juntando los caminos de herradura; su costo es el tramo propio más lo que le falta al sendero del vecino hasta el camino. La punta de cada sendero se pega al camino o al sendero al que llega. Un sendero pisado cuesta 0,8 de lo que costaría el monte. Las casas a más de 1,5 km salen directamente por el monte.</p>
+      <p>Las <b>minas abiertas</b> y los <b>muelles y embarcaderos</b> también tienen su sendero al camino, hecho igual (y que se puede juntar con el de una casa vecina). El mineral sale de la bocamina por ese sendero: lo que se le paga al minero es el precio de afuera menos el flete desde la mina hasta la puerta, no desde su casa, y su carga entra a la red por ahí. Los senderos se ven a cualquier zoom: en el mapa del Poblamiento como una línea fina color tierra (punteada de cerca) y en la vista 3D, de lejos, como una línea color tierra clara.</p>
       <p>Cuando cambia un camino, una casa se muda o se rehace el sendero de un vecino, los senderos afectados se recalculan en los meses siguientes (hasta 150 por mes).</p>
 
       <h2 id="g-pob-pueblos">Pueblos</h2>
@@ -7539,7 +7540,7 @@ function dibujar3D() {
     gl.uniform1i(u("agua"), 3); atrib(G3.nubesBuf); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.depthMask(true); gl.disable(gl.BLEND);
   }
-  if (G3.fp) hudFP();
+  if (G3.fp) hudFP(); else minimapa3D();
   pedirParche3D();
 }
 // ---- primera persona: caminar (o volar bajo, como un dron) sobre el terreno
@@ -7793,12 +7794,18 @@ function lugarFP(x, y) {
   }
   return L;
 }
-// minimapa de primera persona: la capa del mapa alrededor (norte arriba), la vía trazada y una flecha con la posición y
-// el rumbo. Clic: alcance de 300 m, 600 m o 1,5 km
-const RADIOS_MINI = [0.3, 0.6, 1.5];
-function minimapaFP(x, y, yaw) {
+// minimapa: la capa del mapa alrededor (norte arriba), la vía trazada, las casas, los puertos, las minas y los servicios,
+// y una flecha con la posición y el rumbo. En primera persona el alcance es de 300 m, 600 m o 1,5 km; en la vista de
+// pájaro sigue a la cámara (lo que se ve, la mitad o el doble). Clic: cambia el alcance
+const RADIOS_MINI = [0.3, 0.6, 1.5], FACTOR_MINI = [0.25, 0.5, 1];
+function minimapa3D() {                                   // vista de pájaro: centro donde mira la cámara
+  const cam = G3.cam, [x, y] = kmDeMundo(cam.obj[0], cam.obj[2]);
+  const R = Math.max(0.3, Math.min(Math.max(info.L_km, info.L_km_y), cam.dist * L3() * FACTOR_MINI[G3.miniZoom ?? 1]));
+  minimapaFP(x, y, cam.yaw, R);
+}
+function minimapaFP(x, y, yaw, Rfijo) {
   const cv = $("mini3d"); if (!cv || cv.hidden) return;
-  const g = cv.getContext("2d"), N = cv.width, R = RADIOS_MINI[G3.miniZoom || 1];
+  const g = cv.getContext("2d"), N = cv.width, R = Rfijo || RADIOS_MINI[G3.miniZoom ?? 1];
   const aPx = (X, Y) => [(X - (x - R)) / (2 * R) * N, ((y + R) - Y) / (2 * R) * N];
   g.save(); g.clearRect(0, 0, N, N);
   g.beginPath(); g.arc(N / 2, N / 2, N / 2, 0, 2 * Math.PI); g.clip();
@@ -7818,7 +7825,13 @@ function minimapaFP(x, y, yaw) {
   g.lineJoin = "round";
   if (P3) {                                              // partida: uso del suelo encima del terreno, y los senderos
     if (P3.usoIm) { g.globalAlpha = 0.85; pinta(P3.usoIm, 0, info.L_km, 0, info.L_km_y); g.globalAlpha = 1; }
-    g.strokeStyle = "rgba(122, 82, 48, .9)"; g.lineWidth = 1.6; g.setLineDash([6, 4]); g.beginPath();
+    const rc = Math.max(1.6, Math.min(4, 1.2 / R));      // casas: un punto claro con borde oscuro
+    g.fillStyle = "#f6eedd"; g.strokeStyle = "rgba(30, 43, 47, .85)"; g.lineWidth = 1;
+    for (const c of P3.casas || []) {
+      if (Math.abs(c[0] - x) > 1.05 * R || Math.abs(c[1] - y) > 1.05 * R) continue;
+      const [px, py] = aPx(c[0], c[1]); g.beginPath(); g.rect(px - rc, py - rc, 2 * rc, 2 * rc); g.fill(); g.stroke();
+    }
+    g.strokeStyle = "rgba(122, 82, 48, .9)"; g.lineWidth = R > 2 ? 1.2 : 1.6; g.setLineDash(R > 2 ? [] : [6, 4]); g.beginPath();
     for (const s of P3.senderos || []) {
       if (Math.max(Math.abs(s[0] - x), Math.abs(s[1] - y)) > 2 * R && Math.max(Math.abs(s[2] - x), Math.abs(s[3] - y)) > 2 * R) continue;
       const [ax, ay] = aPx(s[0], s[1]), [bx, by] = aPx(s[2], s[3]); g.moveTo(ax, ay); g.lineTo(bx, by);
@@ -7831,6 +7844,17 @@ function minimapaFP(x, y, yaw) {
     g.strokeStyle = G3.sigue && G3.sigue.v.id === v.id ? "rgba(200, 40, 30, .95)" : (COLOR_VIA[v.via.ap] || COLOR_VIA.personalizada); g.lineWidth = 4; tr_();
   }
   for (const n of RED.nodos) if (n.tipo === "parada") { const [px, py] = aPx(n.x, n.y); g.beginPath(); g.arc(px, py, 6, 0, 7); g.fillStyle = "#fafbf9"; g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#1e2b2f"; g.stroke(); }
+  if (P3 && window.iconoMapa) {                          // puertos, muelles, entradas, minas, bancos y servicios públicos
+    const rI = 9, dentro = o => Math.abs(o.x - x) <= 1.05 * R && Math.abs(o.y - y) <= 1.05 * R;
+    for (const o of P3.obras || []) if (dentro(o)) { const [px, py] = aPx(o.x, o.y); iconoMapa(g, o.tipo, px, py, o.tipo.startsWith("puerto") ? rI * 1.2 : rI, o.chico); }
+    const vistos = {};
+    for (const s_ of [...(P3.servicios || []), ...(P3.bancos || []).map(b => ({ ...b, tipo: "banco" }))]) {
+      if (!dentro(s_)) continue;
+      let [px, py] = aPx(s_.x, s_.y); const k = Math.round(px / 10) + "," + Math.round(py / 10), n = vistos[k] = (vistos[k] || 0) + 1;
+      if (n > 1) px += (n - 1) * rI * 1.7;
+      iconoMapa(g, s_.tipo, px, py, rI);
+    }
+  }
   if (P3) {                                              // pueblos: punto según su nivel y su nombre
     g.textAlign = "center"; g.lineJoin = "round";
     for (const pu of P3.pueblos || []) {
@@ -7911,7 +7935,8 @@ function modo3D() {
   }
   $("fp3d").textContent = fp ? "Salir de primera persona" : "Primera persona";
   $("cenital3d").disabled = fp;
-  $("hud3d").hidden = $("mira3d").hidden = $("mini3d").hidden = !fp;
+  $("hud3d").hidden = $("mira3d").hidden = !fp;
+  $("mini3d").hidden = false;                             // el minimapa va también en la vista de pájaro
   // en primera persona el terreno va con colores naturales: los menús de capas no hacen nada y se apagan
   $("capas").classList.toggle("apagado", fp);
   if (fp) $("capas").querySelectorAll("details").forEach(d => { d.open = false; });
@@ -7975,7 +8000,7 @@ document.addEventListener("fullscreenchange", () => {
 $("ver3d").onclick = () => G3.on ? salir3D() : abrir3D();
 $("salir3d").onclick = salir3D;
 $("fp3d").onclick = () => G3.fp ? salirFP() : entrarFP();
-$("mini3d").onclick = () => { G3.miniZoom = ((G3.miniZoom ?? 1) + 1) % RADIOS_MINI.length; if (G3.fp) hudFP(); };
+$("mini3d").onclick = () => { G3.miniZoom = ((G3.miniZoom ?? 1) + 1) % RADIOS_MINI.length; if (G3.fp) hudFP(); else minimapa3D(); };
 $("seguir3d").onclick = () => G3.sigue ? bajarDeVia() : recorrerVia();
 $("paradas3d").onchange = ev => { const id = +ev.target.value; ev.target.value = ""; if (id) { irAParada(id); $("c3d").focus(); } };
 $("cenital3d").onclick = () => { G3.cam = { ...G3.cam, yaw: 0, pitch: 1.45, dist: 1.25, obj: [0, 0, 0] }; dibujar3D(); };
