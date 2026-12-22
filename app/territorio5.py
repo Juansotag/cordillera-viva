@@ -30,6 +30,7 @@ MAX_PENDIENTES = 2              # caminos pedidos al trazador a la vez
 EMPALME_M = 40.0                # una trocha nueva termina donde llega a menos de esto de otro camino (abierto o en obra)
 TROCHA_MIN_KM = 0.08            # más corta que esto, no vale la pena abrirla
 RIO_VADO_M = 8.0                # un cauce más angosto se cruza a pie (vado o palos); más ancho, en canoa o por puente
+ANCHO_VIS = 3.0                 # un cauce más angosto es un hilo de agua: el camino lo pasa sin puente [m]
 CRUCE_MAX_M = 60.0              # una trocha cruza agua ancha (puente o pasarela) hasta este largo; más, va en canoa
 VADO_K = 3.0                    # costo extra por km de monte en celdas con quebradas que hay que vadear
 CANOA_K = 0.25                  # costo por km en canoa frente a 1 km de monte plano (× el flete del agua)
@@ -83,7 +84,8 @@ class Fase5:
              "pend": round(subida / max(largo * 1000, 1.0), 4), "aristas": aristas, "trafico": 0.0, "bajo": 0, "cortado": -1,
              "estado": estado, "via": VIA_DE_NIVEL[max(1, min(4, int(nivel)))]}
         if ruta:
-            t["ruta"] = (self._puentes_en_agua(ruta, float(t["via"].get("ancho_m", 6.0))) if ruta.get("perfil") else ruta)
+            t["ruta"] = (self._puentes_en_agua(ruta, float(t["via"].get("ancho_m", 6.0)), self._puntas_unidas(t["xy"]))
+                         if ruta.get("perfil") else ruta)
         return t
 
     def _aristas_de(self, xy):
@@ -202,7 +204,8 @@ class Fase5:
         ii = np.clip((pts[:, 1] / self.dx).astype(int), 0, self.ny - 1)
         # un cruce corto de río es un puente o una pasarela; lo que va por agua ancha más de CRUCE_MAX_M (un lago, el mar,
         # o el cauce a lo largo) no es trocha: se corta antes y ese tramo se hace en canoa
-        moja = self._agua_ancha()[ii, jj]
+        dov, Wn = self._orilla_vis()                     # con su ancho real (un río ancho guardado en una celda)
+        moja = (dov[ii, jj] < 0.5) & (Wn[ii, jj] >= RIO_VADO_M)
         q = 0
         while q < len(moja):
             if moja[q]:
@@ -1098,8 +1101,34 @@ class Fase5:
             self._puentes_en_agua(r, ancho_m)
         return r
 
-    def _puentes_en_agua(self, r, ancho_m=6.0):
-        """Donde el eje pasa sobre agua (río, lago o mar) sin puente, viaducto ni túnel del trazador, le pone un puente:
+    def _quitar_puentes_auto(self, r):
+        """Quita los puentes que puso _puentes_en_agua (no los del trazador); el perfil queda como estaba."""
+        auto = [(e["d0_km"], e["d1_km"]) for e in r.get("estructuras", []) if e.get("auto")]
+        if not auto:
+            return r
+        r["estructuras"] = [e for e in r["estructuras"] if not e.get("auto")]
+        r["puentes_km"] = [pk for pk in r.get("puentes_km", []) if (pk[0], pk[1]) not in auto]
+        r["puentes"] = len(r["puentes_km"])
+        return r
+
+    def _puntas_unidas(self, xy, excluir=None):
+        """¿Cada punta del eje [[x, y] km] empalma con otro camino (a 15 m o menos)? (inicio, fin)."""
+        out = []
+        for pt in (xy[0], xy[-1]):
+            ok = False
+            for k, t in getattr(self, "trazados", {}).items():
+                if k == excluir or not t.get("xy") or len(t["xy"]) < 2 or t.get("xy") is xy:
+                    continue
+                Q = np.asarray(t["xy"], float)
+                if np.hypot(Q[:, 0] - pt[0], Q[:, 1] - pt[1]).min() * 1000 <= 15.0:
+                    ok = True
+                    break
+            out.append(ok)
+        return tuple(out)
+
+    def _puentes_en_agua(self, r, ancho_m=6.0, puntas=(False, False)):
+        """Donde el eje pasa sobre agua que se ve (lago, mar o un cauce de 3 m o más, con su ancho real; un hilo de agua
+        se pasa por encima sin obra) sin puente, viaducto ni túnel del trazador, le pone un puente:
         de la última celda seca antes del agua a la primera después, con el tablero recto entre las dos orillas y al
         menos el gálibo sobre el lecho, según la vía: un sendero o un camino de herradura (menos de 3 m de ancho) pasa
         bajito, a 2 m o más (y 5 cm por metro de ancho del agua); un camino rural, a 3 m o más (y 6 cm por metro); una
@@ -1115,24 +1144,24 @@ class Fase5:
         z = np.asarray(z, float)
         zt = np.asarray(pf.get("z_terreno") or z, float)
         n = len(P)
-        # cada punto y el punto medio del tramo que sigue (un hilo de una celda en diagonal no se escapa)
+        # el agua que se ve (con su ancho real; los hilos de agua se pasan sin obra), en cada punto y en el punto medio
+        # del tramo que sigue
+        dov, Wn = self._orilla_vis()
         M = (P[:-1] + P[1:]) / 2
 
         def moja(Q):
             jj = np.clip((Q[:, 0] / self.dx).astype(int), 0, self.nx - 1)
             ii = np.clip((Q[:, 1] / self.dx).astype(int), 0, self.ny - 1)
-            return np.asarray(self.agua, bool)[ii, jj], ii, jj
+            return dov[ii, jj] < 0.5, ii, jj
         wp, ip, jp = moja(P)
-        wm, _, _ = moja(M)
+        wm, im, jm = moja(M)
         w = wp.copy()
         w[:-1] |= wm
         w[1:] |= wm
         if not w.any():
             return r
-        obras = [(e["d0_km"], e["d1_km"]) for e in r.get("estructuras", []) if e.get("tipo") in ("puente", "viaducto", "tunel")]
-        lago = np.asarray(getattr(self, "lago", np.zeros(self.agua.shape, bool)), bool)
-        rio = np.asarray(self.strahler) > 0
-        ancho = np.asarray(getattr(self, "ancho_rio", np.zeros(self.agua.shape)), np.float32)
+        obras3 = [(e["d0_km"], e["d1_km"], e["tipo"]) for e in r.get("estructuras", []) if e.get("tipo") in ("puente", "viaducto", "tunel")]
+        r.setdefault("estructuras", [])
         nuevos = []
         q = 0
         while q < n:
@@ -1144,21 +1173,36 @@ class Fase5:
                 q1 += 1
             a, b = q - 1, q1 + 1                                  # las orillas secas
             q = q1 + 1
-            if a < 0 or b >= n:
-                continue                                          # la punta del eje está en el agua
+            if (a < 0 and not puntas[0]) or (b >= n and not puntas[1]) or (a < 0 and b >= n):
+                continue                                          # la punta del eje está en el agua (muelle, puerta)
+            a, b = max(a, 0), min(b, n - 1)
             d0, d1 = float(d[a]), float(d[b])
-            if any(d0 < ob1 and d1 > ob0 for ob0, ob1 in obras):
-                continue                                          # ya hay obra del trazador
-            sel = slice(a + 1, b)
-            en_lago = lago[ip[sel], jp[sel]] | ~rio[ip[sel], jp[sel]]
-            W = 40.0 if en_lago.any() else float(max(ancho[ip[sel], jp[sel]].max(), self.dx / 2))
+            if any(d0 < ob1 and d1 > ob0 and tipo_ == "tunel" for ob0, ob1, tipo_ in obras3):
+                continue
+            # un puente del trazador que se queda corto: se alarga hasta las orillas (el tablero sigue a su altura)
+            pisa = [e for e in r.get("estructuras", []) if e.get("tipo") in ("puente", "viaducto")
+                    and d0 < e["d1_km"] and d1 > e["d0_km"]]
+            if pisa:
+                lo = min([d0] + [e["d0_km"] for e in pisa])
+                hi = max([d1] + [e["d1_km"] for e in pisa])
+                if lo >= min(e["d0_km"] for e in pisa) - 1e-4 and hi <= max(e["d1_km"] for e in pisa) + 1e-4:
+                    continue                                      # ya lo cubre
+                a = int(np.searchsorted(d, lo - 1e-6))
+                b = min(n - 1, int(np.searchsorted(d, hi - 1e-6)))
+                d0, d1 = float(d[a]), float(d[b])
+                for e in pisa:
+                    r["estructuras"].remove(e)
+                    r["puentes_km"] = [pk for pk in r.get("puentes_km", []) if abs(pk[0] - e["d0_km"]) > 1e-4 or abs(pk[1] - e["d1_km"]) > 1e-4]
+                obras3 = [o_ for o_ in obras3 if not any(abs(o_[0] - e["d0_km"]) < 1e-4 for e in pisa)]
+            sel = slice(a + 1, b) if b > a + 1 else slice(a, b + 1)
+            W = float(max(Wn[ip[sel], jp[sel]].max(), Wn[im[a:max(b, a + 1)], jm[a:max(b, a + 1)]].max(), ANCHO_VIS))
             Wc = min(W, 125.0)
             gal = (max(2.0, 1.5 + 0.05 * Wc) if ancho_m < 3.0 else max(3.0, 2.0 + 0.06 * Wc) if ancho_m < 7.0
                    else max(3.5, 3.0 + 0.08 * Wc))
             tope = float(zt[sel].min()) + gal
             L = max(d1 - d0, 1e-6)
             lin = z[a] + (z[b] - z[a]) * (d[a:b + 1] - d0) / L
-            tab = np.maximum(lin, tope)
+            tab = np.maximum(np.maximum(lin, tope), z[a:b + 1])    # (sobre el puente alargado, su tablero se queda)
             z[a:b + 1] = tab
             for k, dirn in ((a, -1), (b, 1)):                     # accesos en terraplén: a lo sumo 10 %
                 k2 = k + dirn
@@ -1172,7 +1216,7 @@ class Fase5:
         if not nuevos:
             return r
         r.setdefault("estructuras", [])
-        r["estructuras"] = sorted(r["estructuras"] + [{"tipo": "puente", "d0_km": a_, "d1_km": b_} for a_, b_ in nuevos],
+        r["estructuras"] = sorted(r["estructuras"] + [{"tipo": "puente", "d0_km": a_, "d1_km": b_, "auto": True} for a_, b_ in nuevos],
                                   key=lambda e: e["d0_km"])
         r["puentes_km"] = sorted((r.get("puentes_km") or []) + [[a_, b_] for a_, b_ in nuevos])
         r["puentes"] = len(r["puentes_km"])
@@ -1236,8 +1280,8 @@ class Fase5:
             v["aristas"], largo, subida = self._aristas_de(v["xy"])
             v["largo_km"] = round(largo, 3)
             v["pend"] = round(subida / max(largo * 1000, 1.0), 4)
-            v["ruta"] = self._ruta_de_eje(v["xy"], v.get("ruta"), corrido.get(k, 0.0),
-                                          float((v.get("via") or {}).get("ancho_m", 6.0)))
+            v["ruta"] = self._ruta_de_eje(v["xy"], v.get("ruta"), corrido.get(k, 0.0))
+            self._puentes_en_agua(v["ruta"], float((v.get("via") or {}).get("ancho_m", 6.0)), self._puntas_unidas(v["xy"], k))
             abierto |= v.get("estado", "abierto") == "abierto"
         if abierto:
             self._red_cambio()
