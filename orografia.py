@@ -2420,6 +2420,9 @@ class CostoVia:
     viaducto_min_m: float = 40.0
     viaducto_max_m: float = 1500.0
     altura_viaducto: float = 8.0     # el viaducto debe ir al menos esto sobre el terreno en algún punto [m]
+    factor_via: float = 1.0          # multiplicador del costo por metro sobre una vía que ya existe (capa
+                                     # 'via_existente'): < 1 hace que el trazado nuevo empalme y la reuse en vez
+                                     # de correr en paralelo; en esas celdas el puente ya está hecho
 
 
 def _desplazar(a, i0, i1, j0, j1, di, dj):
@@ -2433,6 +2436,8 @@ def _factor_superficie(capas: dict, cv: CostoVia) -> np.ndarray:
     if "cobertura" in capas:
         f = np.where(capas["cobertura"] == 5, f * cv.factor_bosque, f)
         f = np.where(capas["cobertura"] == 6, np.maximum(f, cv.factor_humedal), f)
+    if "via_existente" in capas and cv.factor_via != 1.0:
+        f = np.where(capas["via_existente"], cv.factor_via, f)
     return f
 
 
@@ -2626,6 +2631,8 @@ def grafo_vial(capas: dict, dx: float, cv: CostoVia | None = None, solo_distanci
     # bajo, sin celdas de río en el medio, se cruzaba gratis, como si fuera tierra
     if "lago_prof" in capas:
         puente = puente + np.where(capas["lago_prof"] > 0.05, cv.puente_base * 2.0 ** cv.puente_exponente * dx / 10.0, 0.0)
+    if "via_existente" in capas and cv.factor_via != 1.0:
+        puente = np.where(capas["via_existente"], 0.0, puente)       # por la vía existente el puente ya está hecho
     inund = _factor_superficie(capas, cv)
     src, dst, w = [], [], []
     for di, dj in _VECINDADES.get(int(cv.vecindad), _VEC32):

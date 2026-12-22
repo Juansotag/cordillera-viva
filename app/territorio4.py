@@ -278,6 +278,12 @@ class Fase4:
             self.borde_v = 1
         if hasattr(self, "_red_lista"):                  # la red única de caminos (fase 5)
             self._red_lista()
+            if getattr(self, "soldado_v", 0) < 1:        # caminos con puntas sueltas a unos metros: se sueldan, y los
+                for tid in list(getattr(self, "trazados", {})):     # senderos se rehacen (ahora se juntan entre vecinos)
+                    self._soldar_puntas(tid)
+                for s_ in getattr(self, "senderos_h", {}).values():
+                    s_["sucio"] = True
+                self.soldado_v = 1
         if getattr(self, "lotes_v", 1) < 3:              # las fincas viejas (rombos) se rehacen con la forma nueva
             self._reformar_lotes()
             self.lotes_v = 3

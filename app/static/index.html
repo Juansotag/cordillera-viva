@@ -302,6 +302,8 @@ dialog .acciones { justify-content: flex-end; }
 .indice { background: var(--papel); border-right: 1px solid var(--filete); padding: 20px; overflow-y: auto; font-size: 13.5px; }
 .indice a { display: block; color: var(--grafito); text-decoration: none; padding: 4px 0; }
 .indice a:hover { color: var(--tinta); }
+.indice .grupo { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tinta); margin: 14px 0 4px; }
+.indice .grupo:first-child { margin-top: 0; }
 .articulo { overflow-y: auto; padding: 34px 48px 80px; }
 .articulo > * { max-width: 76ch; }
 .articulo h1 { font-stretch: 118%; font-size: 30px; line-height: 1.15; margin: 0 0 12px; letter-spacing: -.015em; }
@@ -602,7 +604,8 @@ dialog .acciones { justify-content: flex-end; }
     <nav class="indice" id="indice" aria-label="Contenido"></nav>
     <article class="articulo" id="articulo">
       <h1>Cómo funciona el simulador</h1>
-      <p class="entrada">La herramienta fabrica relieves sintéticos: deja que la lluvia, los ríos, las laderas, el mar, la roca, la tectónica y la vegetación esculpan una masa de tierra durante miles a millones de años. El resultado es un modelo digital de elevación con capas derivadas (ríos con su caudal y ancho, lagos, nivel freático, mancha de inundación, pendiente, sedimento, cobertura del suelo…). Sirve como dato de entrenamiento o de prueba para ruteo de vías, riesgo de inundación, movimientos en masa o clasificación del territorio. Esta guía explica qué hace cada control y, para quien quiera el detalle, las ecuaciones que hay detrás.</p>
+      <p class="entrada">El simulador tiene dos partes. <b>Terreno</b> fabrica el relieve y su agua; <b>Poblamiento</b> lo llena de gente que siembra, comercia, abre caminos y funda pueblos (ver <a href="#g-pob">Poblamiento: qué simula</a>). Lo que sigue explica primero el terreno y después el poblamiento.</p>
+      <p>La herramienta fabrica relieves sintéticos: deja que la lluvia, los ríos, las laderas, el mar, la roca, la tectónica y la vegetación esculpan una masa de tierra durante miles a millones de años. El resultado es un modelo digital de elevación con capas derivadas (ríos con su caudal y ancho, lagos, nivel freático, mancha de inundación, pendiente, sedimento, cobertura del suelo…). Sirve como dato de entrenamiento o de prueba para ruteo de vías, riesgo de inundación, movimientos en masa o clasificación del territorio. Esta guía explica qué hace cada control y, para quien quiera el detalle, las ecuaciones que hay detrás.</p>
 
       <h2 id="g-uso">Uso</h2>
       <ol>
@@ -950,7 +953,177 @@ dialog .acciones { justify-content: flex-end; }
       </table>
       <p>El terreno es sintético: el sistema de coordenadas (UTM 18N, esquina suroeste en 500.000, 500.000) solo existe para que las herramientas SIG lo acepten.</p>
 
-      <h2 id="g-limites">Límites del modelo</h2>
+      <h2 id="g-pob">Poblamiento: qué simula</h2>
+      <p>La pestaña <b>Poblamiento</b> toma un mapa ya generado y lo llena de gente. El territorio empieza vacío: por una puerta del borde llegan familias de colonos que tumban monte, siembran, crían animales, venden y compran, abren caminos, fundan pueblos y, si les va bien, forman un municipio. Tú solo avanzas o paras el tiempo; nadie da órdenes. Todo lo que pasa sale de decisiones de cada familia y de reglas simples que se encadenan.</p>
+      <p>El tiempo avanza de a una <b>semana</b>. Cada semana se come, se trabaja, se cosecha, llueve, nacen y mueren personas y pueden pasar desastres. Cada <b>mes</b> llegan familias nuevas, las familias deciden qué sembrar, si abren otro lote, si compran ganado o se mudan al pueblo, se revisan los pueblos, el tráfico y los caminos. Cada <b>año</b> el suelo descansado recupera fertilidad, el municipio cobra el predial y hace cuentas, y se cierran las series anuales.</p>
+      <p>Del mapa se toman la altura, la pendiente, la temperatura y la lluvia de cada celda, los ríos con su ancho, los lagos, el mar, la cobertura vegetal, la fertilidad potencial del suelo (más alta sobre sedimento y en terreno plano) y las zonas inundables. Encima se lleva una capa de <b>uso</b> (monte, rastrojo, cultivo, potrero, solar, casco urbano, agua, roca) y, para moverse, una rejilla gruesa de celdas de 250 m.</p>
+
+      <h2 id="g-pob-uso">Crear y leer una partida</h2>
+      <ol>
+        <li><b>Abre un mapa</b> en Terreno o en Mis mapas y ve a Poblamiento.</li>
+        <li><b>Partida nueva.</b> Elige cuántas familias llegan primero, el tipo de puerta (parada de mulas o estación de tren), si los precios de afuera tienen altibajos fuertes o son más estables, el escenario de cambio climático y la semilla. Puedes marcar la puerta en el mapa; si no, va cerca del punto más bajo y accesible del borde.</li>
+        <li><b>Avanza el tiempo</b> con las velocidades. La partida corre en el servidor: puedes cerrar la página y volver. Pausar guarda la partida.</li>
+        <li><b>Lee lo que pasa</b> en las noticias, en el mapa (uso, caminos, senderos, pueblos, riesgos) y en las series de tiempo. El botón de descarga arma un compendio con todas las series, las noticias, los eventos y los asentamientos.</li>
+      </ol>
+      <p>Las partidas grandes pesan mucho en disco (un mapa de 40 × 20 km puede pasar de 800 MB) y tardan minutos en cargar la primera vez que se abren después de reiniciar el programa. Mientras carga, las demás consultas esperan esa misma carga.</p>
+
+      <h2 id="g-pob-puerta">La puerta, el borde y la frontera</h2>
+      <p>Toda la gente y todo lo que se compra afuera entra por la <b>puerta</b>: una parada de mulas o una estación de tren, a unos 100 m del borde, en tierra firme. Si el borde entero es mar (una isla), la puerta es un <b>puerto</b> en la costa más cercana al borde. Junto a cada puerta nace desde el comienzo un caserío con tiendas, bodegas y posada, que no desaparece aunque tenga poca gente.</p>
+      <p>El relieve puede caer en despeñadero junto al borde del mapa, así que se reserva una franja de solo 20 m (una o dos celdas) donde no se construye. Lo empinado ya lo descartan los filtros de pendiente de casas y lotes.</p>
+      <p>La <b>frontera</b> es la fracción de tierra todavía libre (monte, rastrojo o terreno abierto, sin dueño) donde algo se puede sembrar o poner potrero: una celda cuenta solo si algún cultivo o el pasto tiene ahí una aptitud mayor que 0,15. El páramo helado o la roca no son frontera aunque estén vacíos.</p>
+
+      <h2 id="g-pob-llegadas">Las familias: llegada y salida</h2>
+      <p>Cada mes llegan familias en dos flujos que se suman, cada uno sorteado con una distribución de Poisson:</p>
+      <span class="ecuacion">n = Poisson(0,6 · min(1, F/0,2) · voz) + Poisson(2,5 · atr)</span>
+      <span class="ecuacion">atr = clip(4·(B̄ − 0,55), 0, 1,5) · min(1, (F/0,6)<sup>1,5</sup>),    voz = clip((B̄ − 0,35)/0,25, 0, 1)</span>
+      <p>F es la frontera y B̄ el bienestar medio de las familias que ya viven ahí. El primer término es un goteo mínimo que se apaga cuando la tierra útil se acaba o cuando a los que están les va mal (la noticia corre). El segundo es la ola que llega cuando el territorio tiene fama de bueno y todavía hay tierra.</p>
+      <p>Cada familia llega con dos a cuatro hijos como máximo, una despensa de 120 kg de maíz más 25 kg por persona, algo de fríjol y panela, y una plata que sigue una distribución log-normal con mediana de $55. Se instala en el mejor sitio libre que encuentra, según la aptitud del suelo, el acceso al mercado y la vecindad.</p>
+      <p>Una familia se va cuando su bienestar pasa más de 26 semanas por debajo de 0,42: desde ese momento, cada semana tiene un 15 % de probabilidad de irse, y su tierra queda en rastrojo. La mayoría de la gente que sale de un territorio malo se va: muere poca.</p>
+
+      <h2 id="g-pob-comida">Comer, salud y bienestar</h2>
+      <p>Cada persona necesita 7 raciones de comida por semana (los niños pequeños, menos). Cada alimento tiene sus raciones por kilo: la papa rinde menos raciones por kilo que el maíz. La familia come de su despensa, que pierde un poco cada semana (lo perecedero más rápido), guarda para unas 12 semanas y compra en el mercado lo que le falta si tiene con qué, hasta unas 4 semanas de comida a la vez.</p>
+      <p>Si la comida cubre menos del 85 % de lo que necesita (ratio &lt; 0,85), el hogar cuenta como <b>con hambre</b> y la salud de cada persona baja en proporción a lo que falta; con comida suficiente se recupera 0,02 por semana. La salud baja la capacidad de trabajo (0,4 + 0,6 × salud) y sube el riesgo de morir.</p>
+      <p>El <b>bienestar</b> es una memoria lenta de cómo le va a la familia:</p>
+      <span class="ecuacion">b = 0,75·ratio + 0,25·min(1, dinero / (8·n)),    ing = 0,85·B + 0,15·min(1, ingreso semanal / (0,5·n))</span>
+      <span class="ecuacion">B ← 0,94·B + 0,06·(0,8·b + 0,2·ing)</span>
+      <p>con n el número de personas. El factor 0,94 hace que el bienestar recuerde unas 16 semanas: un mal mes no echa a nadie, un mal año sí.</p>
+
+      <h2 id="g-pob-gente">Nacer, crecer y morir</h2>
+      <table>
+        <tr><td>Parejas</td><td>Desde los 18 años, con probabilidad mensual de 3 % de formar pareja.</td></tr>
+        <tr><td>Nacimientos</td><td>Mujeres de 16 a 44 años con pareja: fecundidad de 0,22 hijos por año.</td></tr>
+        <tr><td>Mortalidad</td><td>Base de 0,6 % al año, que crece con la edad según una curva de Gompertz (pendiente 0,085 desde los 60 años); 8 % de mortalidad infantil; más riesgo con mala salud.</td></tr>
+        <tr><td>Fiebres</td><td>En tierra caliente y húmeda (más de 24 °C y 2.200 mm al año) el riesgo de enfermar y morir se multiplica por 1,6.</td></tr>
+        <tr><td>Trabajo</td><td>Un adulto aporta 5,5 jornales por semana y un joven 2,5; una cuarta parte se va en la casa. Sin herramientas, que duran unas 156 semanas, se trabaja al 70 %.</td></tr>
+      </table>
+
+      <h2 id="g-pob-cultivos">Fincas y cultivos</h2>
+      <p>Cada cultivo tiene un rango de temperatura en forma de trapecio: no se da por debajo de T<sub>1</sub> ni por encima de T<sub>4</sub>, rinde completo entre T<sub>2</sub> y T<sub>3</sub>, y en medio crece o baja en línea recta. La lluvia y la pendiente ajustan esa aptitud, que va de 0 a 1 en cada celda.</p>
+      <table>
+        <tr><th>Cultivo</th><th>Temperatura (°C)</th><th>Rendimiento</th><th>Ciclo</th><th>Agota por cosecha</th></tr>
+        <tr><td>Papa</td><td>6 · 10–17 · 21</td><td>8.000 kg/ha</td><td>22 sem</td><td>0,08</td></tr>
+        <tr><td>Arracacha</td><td>11 · 14–20 · 24</td><td>6.000 kg/ha</td><td>40 sem</td><td>0,08</td></tr>
+        <tr><td>Hortalizas</td><td>10 · 14–24 · 30</td><td>8.000 kg/ha</td><td>12 sem</td><td>0,10</td></tr>
+        <tr><td>Maíz</td><td>12 · 18–30 · 34</td><td>1.200 kg/ha</td><td>20 sem</td><td>0,10</td></tr>
+        <tr><td>Fríjol</td><td>12 · 16–24 · 30</td><td>550 kg/ha</td><td>14 sem</td><td>0,04</td></tr>
+        <tr><td>Yuca</td><td>18 · 22–32 · 36</td><td>8.000 kg/ha</td><td>40 sem</td><td>0,12</td></tr>
+        <tr><td>Plátano</td><td>17 · 22–30 · 35</td><td>6.000 kg/ha</td><td>perenne</td><td>0,05</td></tr>
+        <tr><td>Café</td><td>15 · 18–22 · 25</td><td>600 kg/ha</td><td>perenne</td><td>0,03</td></tr>
+        <tr><td>Cacao</td><td>20 · 23–30 · 33</td><td>400 kg/ha</td><td>perenne</td><td>0,02</td></tr>
+        <tr><td>Caña</td><td>18 · 22–32 · 36</td><td>4.000 kg/ha</td><td>perenne</td><td>0,06</td></tr>
+        <tr><td>Tabaco</td><td>18 · 21–30 · 34</td><td>1.300 kg/ha</td><td>20 sem</td><td>0,15</td></tr>
+        <tr><td>Fique</td><td>13 · 16–26 · 30</td><td>1.000 kg/ha</td><td>perenne</td><td>0,02</td></tr>
+      </table>
+      <p>La cosecha real de un lote es el rendimiento por hectárea × su área × la aptitud × la fertilidad del suelo × el clima de la temporada × el trabajo que recibió. En tierra fría, donde la aptitud es baja, una hectárea de papa da una fracción del rendimiento nominal.</p>
+      <p>Cada mes la familia revisa su finca. Estima cuánta comida le van a dar sus lotes con su aptitud y fertilidad reales y, si no le alcanza y le sobra trabajo, abre un lote nuevo de comida de 0,2 ha por persona (al menos 0,5 ha), tumbando monte cerca de su casa. Si no encuentra dónde, vuelve a buscar en 8 semanas si tiene hambre, o en 26 si no. Con tiempo libre y precios buenos también siembra cultivos para vender.</p>
+
+      <h2 id="g-pob-suelo">El suelo: agotamiento y descanso</h2>
+      <p>Cada cosecha le quita fertilidad al lote (la columna "agota" de la tabla). Cuando baja de 0,32 el lote se deja descansar en rastrojo. Bajo monte, rastrojo o terreno abierto, el suelo recupera cada año el 13 % de lo que le falta para volver a su fertilidad potencial:</p>
+      <span class="ecuacion">f ← f + 0,13·(f<sub>pot</sub> − f)</span>
+      <p>Así, un descanso de 5 a 8 años devuelve casi toda la fertilidad. El cultivo en ladera además erosiona el suelo con los años. Lo que se ve en las series como <b>suelo degradado</b> es tierra que quedó muy por debajo de su potencial.</p>
+
+      <h2 id="g-pob-ganado">Ganado y animales de patio</h2>
+      <p>El pasto del potrero se da entre 3 y 36 °C (completo entre 7 y 30 °C), con 400 a 12.000 mm de lluvia y pendientes de hasta 70 %. Sostiene una res por hectárea; el hato crece 22 % al año, un 30 % de las vacas da leche (2,5 L al día cada una) y cada res da unos 180 kg de carne.</p>
+      <p>Una familia compra ganado y abre potrero cuando tiene en efectivo el valor de tres reses, cultiva al menos media hectárea y lleva un año en el territorio. Casi todas tienen además gallinas y algunas un cerdo en el patio.</p>
+
+      <h2 id="g-pob-mercado">Mercados y precios</h2>
+      <p>Hay dos mercados. Afuera, en la puerta, los precios de exportación e importación siguen una serie propia con tendencia, ciclos y choques (más o menos fuertes según la opción de la partida); el territorio es demasiado pequeño para moverlos. Adentro, cada pueblo con plaza (desde vereda) tiene un mercado local donde el precio se acerca cada semana un 15 % al que cruza la oferta con la demanda.</p>
+      <p>Lo que viene de afuera cuesta el precio de la puerta más un 35 % de margen más el transporte; lo que se vende afuera recibe el precio de la puerta menos el transporte. El transporte cuesta $0,003 por kg y km equivalente (por trocha o mejor, $0,0012), y los km equivalentes salen de la red de transporte (abajo). Lejos de la puerta y sin caminos, comprar comida o vender café casi no da.</p>
+      <p>Se paga además un impuesto municipal: el 3 % de los ingresos mientras el tesoro está bajo (1 % cuando ya tiene reservas) y un predial anual de $0,15 por hectárea.</p>
+
+      <h2 id="g-pob-transporte">Moverse: la red de transporte</h2>
+      <p>Para calcular costos, el territorio se divide en celdas gruesas de 250 m unidas con sus ocho vecinas. Ir por el monte de una celda a otra cuesta, por km:</p>
+      <span class="ecuacion">k = 1 + 6·pendiente + 1,6·bosque + 3·quebradas + 4·roca</span>
+      <p>donde bosque y roca son la fracción de la celda cubierta por ellos y "quebradas" la presencia de cauces que hay que vadear. Los caminos abren aristas mucho más baratas a lo largo de su trazado:</p>
+      <table>
+        <tr><th>Nivel</th><th>Costo por km frente al monte</th><th>Tráfico para abrirlo o llegar a él</th><th>Costo de mejora</th><th>Mantenimiento</th></tr>
+        <tr><td>Trocha</td><td>0,55</td><td>30 t/año</td><td>la abren las familias</td><td>sin costo</td></tr>
+        <tr><td>Camino de herradura</td><td>0,35</td><td>90 t/año</td><td>$120/km</td><td>$10/km al año</td></tr>
+        <tr><td>Camino carreteable</td><td>0,18</td><td>350 t/año</td><td>$900/km</td><td>$60/km al año</td></tr>
+        <tr><td>Carretera</td><td>0,10</td><td>1.500 t/año</td><td>$5.000/km</td><td>$250/km al año</td></tr>
+      </table>
+      <p>Sobre un camino el costo crece además con la pendiente que sube y baja a lo largo del trazado. Donde una celda gruesa es sobre todo agua ancha (un lago, el mar o un río muy grande), la carga va en <b>canoa</b>: 0,7 por km, más el equivalente a 1 km por embarcar y desembarcar. Esa carga no pide caminos, y la primera vez que se usa sale una noticia.</p>
+      <p>Con esa red se calcula, para cada celda, la ruta más barata a la puerta y al mercado más cercano. Las cargas que se mueven por ella cada mes son el <b>tráfico</b> de cada camino.</p>
+
+      <h2 id="g-pob-caminos">Cómo nacen y crecen los caminos</h2>
+      <p>Nadie planea la red: los caminos nacen del uso.</p>
+      <ul>
+        <li><b>Trochas de las fincas.</b> Cuando por el monte pasan cada mes cargas que suman más de 30 t al año, las familias que las mueven abren una trocha desde su zona hasta el camino más cercano que va hacia el mercado. La abren en convite: cada familia pone unos 1,5 jornales por semana hasta completar unos 40 jornales por km en plano (más en ladera).</li>
+        <li><b>Trochas de los pueblos.</b> Un asentamiento a más de 300 m de cualquier camino abierto o en obra pide su trocha a la red.</li>
+        <li><b>Trazado.</b> La trocha se traza con el mismo buscador de rutas de la pestaña Terreno, con la pendiente máxima de su tipo de vía. Los caminos que ya existen (abiertos o en obra) le cuestan solo una cuarta parte, y en ellos el puente ya está hecho, así que la ruta nueva empalma y reusa lo que hay en vez de correr en paralelo.</li>
+        <li><b>Empalme y soldadura.</b> La trocha nueva se corta en el primer punto donde pasa a menos de 40 m de otro camino, y su punta se pega exactamente a él. Cada vez que se abre o se retraza un camino, sus puntas y las de los caminos vecinos que quedaron a menos de 40 m se sueldan, para que no queden huecos de unos metros.</li>
+        <li><b>Agua.</b> Una trocha puede cruzar un río de hasta 60 m de ancho con un puente o una pasarela. Si tendría que ir por agua ancha más que eso, se corta en la orilla y ese tramo se hace en canoa.</li>
+        <li><b>Lo que no se abre.</b> Una trocha de menos de 80 m, o una que da una vuelta de más de tres veces la distancia recta, no se abre, y esa zona espera un año antes de volver a pedir.</li>
+      </ul>
+      <p>Con municipio, cada año se mejoran los caminos con más tráfico por peso gastado, hasta el nivel que su tráfico justifica: la mejora se retraza con la pendiente máxima del nivel nuevo. Si el trazado nuevo va por casi el mismo sitio (a menos de 150 m en promedio), el viejo se borra; si no, queda como atajo. Los caminos sin mantenimiento se deterioran, y los derrumbes y las crecientes los cortan hasta que se reparan.</p>
+
+      <h2 id="g-pob-senderos">Senderos de las casas</h2>
+      <p>Cada casa a menos de 1,5 km de un camino tiene un sendero hasta él: el camino de costo mínimo en una malla de unos 20 m que sube por lo menos empinado, evita el agua, las casas de otros y los cascos urbanos. Un sendero puede llegar al camino por el sendero de un vecino, si así sale más barato, como se van juntando los caminos de herradura; su costo es el tramo propio más lo que le falta al sendero del vecino hasta el camino. La punta de cada sendero se pega al camino o al sendero al que llega. Un sendero pisado cuesta 0,8 de lo que costaría el monte. Las casas a más de 1,5 km salen directamente por el monte.</p>
+      <p>Cuando cambia un camino, una casa se muda o se rehace el sendero de un vecino, los senderos afectados se recalculan en los meses siguientes (hasta 150 por mes).</p>
+
+      <h2 id="g-pob-pueblos">Pueblos</h2>
+      <p>Un asentamiento se funda donde se juntan casas: la rejilla de 250 m cuenta la gente de cada celda, y un núcleo con suficiente gente alrededor, lejos de otros pueblos, recibe nombre. Su población es la de su zona, a menos de unos 1,5 km de su centro. Según esa población sube de nivel:</p>
+      <table>
+        <tr><th>Nivel</th><th>Habitantes en su zona</th><th>Qué gana</th></tr>
+        <tr><td>Caserío</td><td>50</td><td>Nombre y plano urbano</td></tr>
+        <tr><td>Vereda</td><td>150</td><td>Plaza de mercado y escuela</td></tr>
+        <tr><td>Corregimiento</td><td>300</td><td>Puesto de salud e inspección de policía</td></tr>
+        <tr><td>Pueblo</td><td>800</td><td></td></tr>
+        <tr><td>Cabecera municipal</td><td>1.500</td><td>Hospital si el municipio pasa de 3.000 habitantes</td></tr>
+      </table>
+      <p>Un caserío con más de un año que baja de 25 personas desaparece, salvo el de la puerta.</p>
+      <p><b>Vivir en el casco.</b> La mayoría de las familias vive en su finca, así que un pueblo solo crece si alguien se muda a él. Los que no tienen tierra y los arrieros se van al pueblo más cercano cuando pueden. Además, cada pueblo busca tener en su casco (a menos de 400 m del centro) a una cuarta parte de las familias de su comarca, las que viven a menos de 3,5 km. Mientras le falten, cada familia de la comarca cuya finca más lejana quede a menos de 3 km del pueblo tiene un 4 % de probabilidad al mes de mudarse al casco y seguir trabajando su finca a pie. La casa nueva va en un lote del plano urbano, con manzanas, calles y plaza.</p>
+
+      <h2 id="g-pob-municipio">El municipio</h2>
+      <p>El municipio nace cuando el territorio llega a <b>800 habitantes</b> y tiene al menos un asentamiento; su cabecera es el asentamiento más grande, sea del tamaño que sea. Desde entonces cobra impuestos y predial, y con su tesoro:</p>
+      <table>
+        <tr><th>Obra</th><th>Construir</th><th>Por año</th><th>Dónde</th></tr>
+        <tr><td>Alcaldía</td><td>$250</td><td>$30</td><td>Cabecera</td></tr>
+        <tr><td>Estación de policía</td><td>$200</td><td>$60</td><td>Cabecera</td></tr>
+        <tr><td>Cárcel</td><td>$150</td><td>$20</td><td>Cabecera</td></tr>
+        <tr><td>Escuela</td><td>$100</td><td>$50</td><td>Cada vereda o más</td></tr>
+        <tr><td>Puesto de salud</td><td>$150</td><td>$100</td><td>Cada corregimiento o más</td></tr>
+        <tr><td>Inspección de policía</td><td>$80</td><td>$40</td><td>Cada corregimiento que no es cabecera</td></tr>
+        <tr><td>Hospital</td><td>$900</td><td>$400</td><td>Cabecera, con más de 3.000 habitantes</td></tr>
+      </table>
+      <p>Las obras se construyen por prioridad mientras el tesoro no baje de $80. El municipio también mejora y mantiene caminos, levanta jarillones donde las crecientes amenazan casas y, cuando queda menos de una cuarta parte de monte, declara reserva forestal las cabeceras de agua y las laderas más empinadas: ahí ya no se tumba y el rastrojo vuelve a ser bosque.</p>
+
+      <h2 id="g-pob-clima">Clima y amenazas</h2>
+      <p>Cada semana se sortea el tiempo de cada zona a partir de la lluvia y la temperatura medias del mapa: dos temporadas de lluvia y dos secas al año, un índice que alterna fases húmedas y secas cada 2 a 7 años (como El Niño y La Niña) y unas pocas semanas de tormenta. Con cambio climático la temperatura sube gradualmente (por defecto 3 °C en 100 años), la cota de la helada sube con ella y los extremos se vuelven más fuertes.</p>
+      <table>
+        <tr><td>Creciente</td><td>Caudal de la semana sobre su periodo de retorno: inunda la mancha del mapa y daña cosechas, ganado, casas y puentes.</td></tr>
+        <tr><td>Sequía</td><td>Lluvia acumulada bajo un umbral: baja el rendimiento y el agua del ganado.</td></tr>
+        <tr><td>Derrumbe</td><td>Lluvia intensa en ladera empinada con poca raíz: baja la masa por la ladera y corta caminos.</td></tr>
+        <tr><td>Incendio</td><td>Semana seca con combustible y quemas: se propaga con el viento y la pendiente.</td></tr>
+        <tr><td>Helada</td><td>Noche fría en tierra alta: quema los cultivos según su sensibilidad (la papa resiste más que el maíz o el café).</td></tr>
+        <tr><td>Plaga</td><td>Calor, humedad y monocultivo: roya, gota, sigatoka y demás, que se contagian entre vecinos.</td></tr>
+        <tr><td>Fiebres</td><td>Tierra caliente y húmeda y gente nueva.</td></tr>
+      </table>
+      <p>Después de un desastre las familias evitan la zona golpeada durante unos años (memoria del riesgo). Cada evento suma muertos, heridos, familias afectadas y pérdidas, que salen en las series y en el compendio.</p>
+
+      <h2 id="g-pob-delito">Delito</h2>
+      <p>La desesperación empuja al delito: la probabilidad sube con el hambre, la pobreza, la desigualdad local y la falta de policía. Hay abigeato, robo y asesinato. El autor puede huir del territorio, ir a la cárcel por un tiempo (si hay policía) o ser linchado por los vecinos, lo que es más probable sin policía.</p>
+
+      <h2 id="g-pob-leer">Cómo leer los resultados</h2>
+      <p>Algunos patrones aparecen una y otra vez, y tienen explicación en las reglas de arriba:</p>
+      <ul>
+        <li><b>La población sube con lo que trae la gente.</b> Los primeros años las familias comen de su despensa y su plata. El territorio crece antes de saber si la tierra los sostiene.</li>
+        <li><b>Subir, caer y oscilar.</b> Si la tierra rinde menos de lo que la gente necesita, se repite un ciclo con rezago de uno a dos años: llegan familias cuando a los demás les va bien, se les acaba lo que trajeron, viene el hambre, se van, se libera tierra y vuelven a llegar.</li>
+        <li><b>Tierra fría.</b> Con temperaturas medias bajo 8 a 10 °C casi solo se da la papa, con poca aptitud, y las heladas se repiten: el territorio sostiene poca gente y la que hay depende del ganado y de comprar comida.</li>
+        <li><b>Rachas de clima.</b> Unos años lluviosos o una sequía larga mueven mucho la cosecha, pero año a año pesa más el ciclo de llegadas y salidas.</li>
+        <li><b>Pueblos que no crecen.</b> En un mapa grande con mucha tierra, las familias viven dispersas. Los pueblos crecen con la mudanza al casco, poco a poco.</li>
+        <li><b>Hambre y salidas van juntas.</b> El año con más hogares con hambre suele ser el año con más salidas.</li>
+      </ul>
+
+      <h2 id="g-pob-limites">Límites del modelo de poblamiento</h2>
+      <ul>
+        <li>Es un modelo de reglas simples, calibrado a ojo con la colonización andina colombiana de los siglos XIX y XX. Sirve para explorar dinámicas y generar datos sintéticos, no para predecir un territorio real.</li>
+        <li>Las familias no usan varios pisos térmicos a la vez ni salen a jornalear afuera: viven y trabajan donde llegaron.</li>
+        <li>Los ríos se guardan con una celda de ancho, así que solo lagos, mar y ríos que ocupan la mayor parte de una celda de 250 m se recorren en canoa; los demás se cruzan por puente o vado.</li>
+        <li>Los parámetros de cada partida (cultivos, potrero, umbrales) se guardan al crearla: un cambio en el archivo de época solo aplica a partidas nuevas. Los cambios de reglas en el código sí aplican a las partidas que ya existen.</li>
+      </ul>
+
+      <h2 id="g-limites">Límites del modelo del terreno</h2>
       <ul>
         <li>Los ríos siguen una sola dirección por celda (D8): en planicies muy planas pueden verse tramos rectos.</li>
         <li>Los deltas tienen un solo frente y los canales no cambian de curso (no hay avulsión).</li>
@@ -1437,7 +1610,8 @@ async function abrirMapa(id) {
   if (G3.on) abrir3D();
 }
 
-$("indice").innerHTML = [...document.querySelectorAll("#articulo h2")].map(h => `<a href="#${h.id}">${h.textContent}</a>`).join("");
+$("indice").innerHTML = '<div class="grupo">Terreno</div>' + [...document.querySelectorAll("#articulo h2")].map(h =>
+  (h.id === "g-pob" ? '<div class="grupo">Poblamiento</div>' : "") + `<a href="#${h.id}">${h.textContent}</a>`).join("");
 
 // ---------------------------------------------------------------- controles
 // [id, etiqueta, tipo, valor, opciones, ayuda]

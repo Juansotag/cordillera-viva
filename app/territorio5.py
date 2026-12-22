@@ -26,7 +26,7 @@ PEND_CAMINO = 6.0               # costo extra por pendiente a lo largo del camin
 MANT_KM = (0, 0, 10, 60, 250)   # $ por km y año de mantenimiento
 REPARAR_KM = (20, 20, 60, 300, 1200)
 MAX_PENDIENTES = 2              # caminos pedidos al trazador a la vez
-EMPALME_M = 30.0                # una trocha nueva termina donde llega a menos de esto de otro camino (abierto o en obra)
+EMPALME_M = 40.0                # una trocha nueva termina donde llega a menos de esto de otro camino (abierto o en obra)
 TROCHA_MIN_KM = 0.08            # más corta que esto, no vale la pena abrirla
 RIO_VADO_M = 8.0                # un cauce más angosto se cruza a pie (vado o palos); más ancho, en canoa o por puente
 CRUCE_MAX_M = 60.0              # una trocha cruza agua ancha (puente o pasarela) hasta este largo; más, va en canoa
@@ -35,6 +35,14 @@ CANOA_K = 0.7                   # costo por km en canoa frente a 1 km de monte p
 CANOA_EMBARQUE_KM = 1.0         # embarcar y desembarcar la carga equivale a este trayecto por el monte
 
 _CACHE = {}                     # geometría de la red por partida (no va al pickle)
+
+
+def _sin_repetidos(xy):
+    out = [xy[0]]
+    for p in xy[1:]:
+        if p != out[-1]:
+            out.append(p)
+    return out
 
 
 class Fase5:
@@ -208,6 +216,11 @@ class Fase5:
             cerca = np.nonzero((d <= EMPALME_M) & (seg[:corte + 1] > 2 * EMPALME_M))[0]
             if len(cerca):
                 corte, motivo, snap = int(cerca[0]), "empalme", P[int(k[cerca[0]])]
+        if snap is None and arbol is not None:
+            # sin empalme a mitad de camino: la punta se pega al camino al que llega (no queda a unos metros)
+            d_fin, k_fin = arbol.query(pts[corte])
+            if d_fin <= max(3 * self.dx, EMPALME_M):
+                snap = P[int(k_fin)]
         if seg[corte] < TROCHA_MIN_KM * 1000:
             return None, motivo
         eje = [pts[q] for q in range(corte + 1) if idx[q] >= 0] + [pts[corte]]
@@ -358,9 +371,11 @@ class Fase5:
         return int(c)
 
     # ------------------------------------------------------------------ senderos
-    def _calc_sendero(self, flat, geo):
+    def _calc_sendero(self, flat, geo, vecinos=None):
         """Camino de costo mínimo de la casa al camino más cercano, en la malla fina (de a ~20 m): evita las casas de
-        otros, los cascos y el agua; sube y baja por lo menos empinado. None si el camino queda a más de 1,5 km."""
+        otros, los cascos y el agua; sube y baja por lo menos empinado. Puede llegar al camino por el sendero de un
+        vecino ('vecinos': puntos de los senderos ya hechos, con lo que cuesta de ahí al camino), como se van juntando los
+        caminos de herradura. None si el camino queda a más de 1,5 km."""
         from scipy.sparse import coo_matrix
         from scipy.sparse.csgraph import dijkstra
         if geo["arbol"] is None:
@@ -397,6 +412,21 @@ class Fase5:
         meta = geo["mask"][sl]
         if not meta.any():
             return None
+        # puntas posibles en senderos de vecinos: costo extra = lo que cuesta de ese punto al camino
+        extra = None
+        if vecinos is not None and len(vecinos["P"]):
+            dentro = np.nonzero((vecinos["P"][:, 0] >= ja * self.dx) & (vecinos["P"][:, 0] < jb * self.dx)
+                                & (vecinos["P"][:, 1] >= ia * self.dx) & (vecinos["P"][:, 1] < ib * self.dx))[0]
+            if len(dentro):
+                hh, ww = meta.shape
+                ei = np.clip(((vecinos["P"][dentro, 1] // self.dx).astype(int) - ia) // s, 0, hh - 1)
+                ej = np.clip(((vecinos["P"][dentro, 0] // self.dx).astype(int) - ja) // s, 0, ww - 1)
+                extra = np.full(meta.shape, np.inf)
+                quien = np.full(meta.shape, -1, np.int64)
+                for q_, a_, b_ in zip(dentro, ei, ej):
+                    v = vecinos["resta"][q_] * 1000 / SENDERO_FACTOR
+                    if v < extra[a_, b_]:
+                        extra[a_, b_], quien[a_, b_] = v, q_
         idx = np.arange(h * w).reshape(h, w)
         A, B, W = [], [], []
         paso = self.dx * s
@@ -410,9 +440,16 @@ class Fase5:
         G = coo_matrix((np.concatenate(W), (np.concatenate(A), np.concatenate(B))), shape=(h * w, h * w)).tocsr()
         dist, pr = dijkstra(G, indices=int(idx[ci, cj]), return_predecessors=True)
         dm = np.where(meta.ravel(), dist, np.inf)
+        if extra is not None:
+            dv = dist + extra.ravel()
+            dv[int(idx[ci, cj])] = np.inf
+            dm = np.minimum(dm, dv)
         t = int(np.argmin(dm))
         if not np.isfinite(dm[t]) or dm[t] / 1000 > 6 * SENDERO_MAX_M / 1000:
             return None
+        via = None
+        if extra is not None and not meta.ravel()[t] and np.isfinite(extra.ravel()[t]):
+            via = int(quien.ravel()[t])                   # llega por el sendero de un vecino
         cad, c, guard = [], t, 0
         while c >= 0 and guard < 10000:
             cad.append(c)
@@ -427,9 +464,18 @@ class Fase5:
             xy.append([round((ja + b_ * s + 0.5) * self.dx / 1000, 4), round((ia + a_ * s + 0.5) * self.dx / 1000, 4)])
         ti, tj = divmod(t, w)
         fi, fj = ia + ti * s, ja + tj * s
+        if via is not None:
+            # se pega al punto exacto del sendero del vecino y hereda su llegada a la red
+            qx_, qy_ = vecinos["P"][via]
+            xy.append([round(float(qx_) / 1000, 4), round(float(qy_) / 1000, 4)])
+            o_ = vecinos["info"][via]
+            return {"xy": _sin_repetidos(xy), "kmeq": float(dm[t]) / 1000 * SENDERO_FACTOR, "nodo": o_["nodo"],
+                    "tid": o_["tid"], "via": o_["hid"]}
         dq, qq = geo["arbol"].query([(fj + 0.5) * self.dx, (fi + 0.5) * self.dx])
-        return {"xy": xy, "kmeq": float(dm[t]) / 1000 * SENDERO_FACTOR, "nodo": int((fi // self.fc) * self.nxc + fj // self.fc),
-                "tid": geo["T"][qq]}
+        qx_, qy_ = geo["P"][qq]                           # la punta se pega al camino, no al centro de la celda
+        xy.append([round(float(qx_) / 1000, 4), round(float(qy_) / 1000, 4)])
+        return {"xy": _sin_repetidos(xy), "kmeq": float(dm[t]) / 1000 * SENDERO_FACTOR,
+                "nodo": int((fi // self.fc) * self.nxc + fj // self.fc), "tid": geo["T"][qq]}
 
     def _actualizar_senderos(self, limite=150):
         """Rehace los senderos que cambiaron: casa nueva o corrida, su camino cerrado o cortado, o un camino nuevo a
@@ -440,12 +486,14 @@ class Fase5:
         cambios = getattr(self, "red_cambios", [])
         hechos = 0
         vivos = {h.id for h in self.hogares.values() if h.vivo and h.casa >= 0}
+        otros = self._indice_senderos(S, vivos)
         for h in sorted(self.hogares.values(), key=lambda h_: h_.id):
             if not h.vivo or h.casa < 0:
                 continue
             s = S.get(h.id)
             x, y = self._xy(h.casa)
-            sucio = s is None or s.get("casa") != h.casa or (s.get("tid") and s["tid"] not in abiertos)
+            sucio = (s is None or s.get("casa") != h.casa or (s.get("tid") and s["tid"] not in abiertos)
+                     or s.get("sucio") or (s.get("via") is not None and s["via"] not in S))
             if not sucio and s is not None:
                 for v, a0, b0, a1, b1 in cambios:
                     if v > s.get("ver", 0) and a0 - 1.6 <= x <= a1 + 1.6 and b0 - 1.6 <= y <= b1 + 1.6:
@@ -455,14 +503,52 @@ class Fase5:
                 continue
             if hechos >= limite:
                 break
-            r = self._calc_sendero(h.casa, geo)
+            r = self._calc_sendero(h.casa, geo, self._sin_ciclo(otros, S, h.id))
             S[h.id] = {**(r or {"xy": None, "kmeq": None, "nodo": None, "tid": None}), "casa": h.casa, "ver": getattr(self, "red_ver", 0)}
+            for k_, s_ in S.items():                      # los que llegaban por este sendero se rehacen el mes que viene
+                if s_.get("via") == h.id and k_ != h.id:
+                    s_["sucio"] = True
             hechos += 1
         for k in list(S):
             if k not in vivos:
                 del S[k]
         self._send_casa = {s["casa"]: (s["kmeq"], s["nodo"]) for s in S.values() if s.get("nodo") is not None}
         return hechos
+
+    def _indice_senderos(self, S, vivos):
+        """Puntos (m) de los senderos hechos, con lo que cuesta de cada uno al camino (km equivalentes) y su llegada."""
+        P, resta, info = [], [], []
+        for k, s in S.items():
+            xy = s.get("xy")
+            if k not in vivos or not xy or len(xy) < 2 or s.get("kmeq") is None or s.get("nodo") is None:
+                continue
+            Q = np.asarray(xy, float) * 1000
+            L = np.r_[0.0, np.cumsum(np.hypot(np.diff(Q[:, 0]), np.diff(Q[:, 1])))]
+            tot = max(L[-1], 1e-6)
+            o = {"hid": k, "nodo": s["nodo"], "tid": s.get("tid")}
+            for q in range(1, len(Q)):                    # la casa misma no es punta para otros
+                P.append(Q[q])
+                resta.append(float(s["kmeq"]) * (1 - L[q] / tot))
+                info.append(o)
+        return {"P": np.asarray(P, float).reshape(-1, 2), "resta": np.asarray(resta, float), "info": info}
+
+    def _sin_ciclo(self, otros, S, hid):
+        """El índice sin los senderos que, siguiendo de vecino en vecino, llegan al camino pasando por 'hid'."""
+        if not len(otros["P"]):
+            return otros
+        malos = set()
+        for k in {o["hid"] for o in otros["info"]}:
+            c, n = k, 0
+            while c is not None and n < 60:
+                if c == hid:
+                    malos.add(k)
+                    break
+                c = S.get(c, {}).get("via")
+                n += 1
+        if not malos:
+            return otros
+        ok = np.array([o["hid"] not in malos for o in otros["info"]], bool)
+        return {"P": otros["P"][ok], "resta": otros["resta"][ok], "info": [o for o, b in zip(otros["info"], ok) if b]}
 
     def senderos_xy(self):
         """Los senderos como polilíneas [[x, y] km] (para el mapa 2D)."""
@@ -756,14 +842,16 @@ class Fase5:
             viejo = self.trazados.get(job.get("reemplaza"))
             nuevo = self._tramo_de(xy, job["nivel"], job.get("nombre"), viejo.get("tipo", "pueblo") if viejo else "pueblo", ruta=r)
             nuevo["trafico"] = viejo["trafico"] if viejo else 0.0
-            self.trazados[self._nuevo_id()] = nuevo
+            nid = self._nuevo_id()
+            self.trazados[nid] = nuevo
             if viejo is not None:
                 viejo.pop("mejorando", None)
-                if self._parecidos(viejo["xy"], xy):
+                if self._parecidos(viejo["xy"], xy, tol_m=150.0):   # si va casi por el mismo sitio, el viejo se borra (no queda en paralelo)
                     del self.trazados[job["reemplaza"]]
                 else:
                     viejo["nivel"] = 1                        # el trazado viejo queda de atajo
                     viejo["tipo"] = "atajo"
+            self._soldar_puntas(nid)
             self._red_cambio(xy)
             self._recalcular_transporte()
             return
@@ -771,11 +859,68 @@ class Fase5:
         t["aporta"] = list(job.get("aporta", []))
         t["jornales_rest"] = t["largo_km"] * JORNALES_KM_TROCHA * (1 + 4 * t["pend"])
         t["jornales_tot"] = t["jornales_rest"]
-        self.trazados[self._nuevo_id()] = t
+        nid = self._nuevo_id()
+        self.trazados[nid] = t
+        self._soldar_puntas(nid)
         x, y = xy[0]
         if t["aporta"]:
             self._noticia("caminos", f"Las familias de {job.get('nombre', 'la zona').replace('trocha de ', '')} empiezan a abrir una trocha "
                                      f"de {_miles(t['largo_km'], 1)} km: les tomará unos {_miles(t['jornales_tot'], 0)} jornales.", x, y)
+
+    def _soldar_puntas(self, tid):
+        """Pega las puntas sueltas: las del camino 'tid' al camino más cercano, y las de los demás a 'tid', si quedan a
+        menos de max(3 celdas, EMPALME_M). Así un camino nuevo o retrazado (una mejora) no deja huecos de unos metros."""
+        t = self.trazados.get(tid)
+        if not t or not t.get("xy") or len(t["xy"]) < 2:
+            return
+        R = max(3 * self.dx, EMPALME_M) / 1000.0
+        vivos = {k: v for k, v in self.trazados.items() if v.get("xy") and len(v["xy"]) >= 2
+                 and v.get("estado", "abierto") in ("abierto", "construyendo") and k != tid}
+
+        def cerca(p, xy):
+            Q = np.asarray(xy, float)
+            a, b = Q[:-1], Q[1:]
+            ab = b - a
+            L2 = np.maximum((ab ** 2).sum(1), 1e-12)
+            u = np.clip(((np.asarray(p) - a) * ab).sum(1) / L2, 0, 1)
+            X = a + ab * u[:, None]
+            d = np.hypot(X[:, 0] - p[0], X[:, 1] - p[1])
+            q = int(np.argmin(d))
+            return float(d[q]), [round(float(X[q, 0]), 4), round(float(X[q, 1]), 4)]
+
+        def pegar(xy, extremo, punto):
+            if extremo == 0:
+                if xy[0] != punto:
+                    xy.insert(0, punto)
+            elif xy[-1] != punto:
+                xy.append(punto)
+
+        cambiados = set()
+        for extremo in (0, -1):                           # las puntas del camino nuevo
+            mejor = None
+            for k, v in vivos.items():
+                d, X = cerca(t["xy"][extremo], v["xy"])
+                if 1e-4 < d <= R and (mejor is None or d < mejor[0]):
+                    mejor = (d, X)
+            if mejor:
+                pegar(t["xy"], extremo, mejor[1])
+                cambiados.add(tid)
+        for k, v in vivos.items():                        # las puntas de los demás que quedaron cerca de este
+            for extremo in (0, -1):
+                d, X = cerca(v["xy"][extremo], t["xy"])
+                if 1e-4 < d <= R:
+                    pegar(v["xy"], extremo, X)
+                    cambiados.add(k)
+        abierto = False
+        for k in cambiados:                               # largo, pendiente y aristas con el eje soldado
+            v = self.trazados[k]
+            v["aristas"], largo, subida = self._aristas_de(v["xy"])
+            v["largo_km"] = round(largo, 3)
+            v["pend"] = round(subida / max(largo * 1000, 1.0), 4)
+            abierto |= v.get("estado", "abierto") == "abierto"
+        if abierto:
+            self._red_cambio()
+            self._recalcular_transporte()
 
     def _parecidos(self, a, b, tol_m=60.0):
         """¿Dos ejes van casi por el mismo sitio? (distancia media de los puntos de uno al otro)."""

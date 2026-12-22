@@ -1768,11 +1768,24 @@ def api_ruta(mid):
         return jsonify(error="El origen o el destino está mar adentro. Marca un punto en tierra."), 400
     if o == dd:
         return jsonify(error="El origen y el destino caen en la misma celda. Sepáralos más."), 400
+    # caminos que ya existen (los manda la partida): el trazado nuevo los reusa y empalma con ellos en vez de ir paralelo
+    if d.get("via_existente"):
+        via = np.zeros((ny, nx), bool)
+        for pl in d["via_existente"]:
+            Q = np.asarray(pl, float) * 1000 / dx
+            for (x0, y0), (x1, y1) in zip(Q[:-1], Q[1:]):
+                n = max(1, int(np.ceil(np.hypot(x1 - x0, y1 - y0) * 2)))
+                t = np.linspace(0, 1, n + 1)
+                ii_ = np.clip((y0 + (y1 - y0) * t).astype(int), 0, ny - 1)
+                jj_ = np.clip((x0 + (x1 - x0) * t).astype(int), 0, nx - 1)
+                via[ii_, jj_] = True
+        c = dict(c, via_existente=via)
     cv = og.CostoVia(pendiente_max=_f(d, "pendiente_max_pct", 12) / 100, puente_base=_f(d, "puente_base", 400),
                      factor_bosque=_f(d, "factor_bosque", 1.3), factor_humedal=_f(d, "factor_humedal", 2.5),
                      vecindad=_f(d, "vecindad", 32, int), paso_m=_f(d, "paso_m", 10.0),
                      tuneles=bool(d.get("tuneles", True)), costo_tunel=_f(d, "costo_tunel", 15.0),
-                     viaductos=bool(d.get("tuneles", True)), costo_viaducto=_f(d, "costo_viaducto", 10.0))
+                     viaductos=bool(d.get("tuneles", True)), costo_viaducto=_f(d, "costo_viaducto", 10.0),
+                     factor_via=_f(d, "factor_via", 1.0))
     ancho, tol, radio = _f(d, "ancho_m", 6.0), _f(d, "tolerancia_m", 3.0), _f(d, "radio_min_m", 0.0)
     # en mapas grandes el grafo de ruteo (32 vecinos por celda) puede no caber en la memoria: entonces se rutea sobre
     # celdas agrupadas (tramos más largos), hasta 3 veces, en vez de fallar
@@ -2215,6 +2228,10 @@ def _trabajador_trazados():
         try:
             from territorio2 import VIA_DE_NIVEL
             d = {"origen": job["origen"], "destino": job["destino"], **VIA_DE_NIVEL[job["nivel"]]}
+            with c.lock:                                 # los caminos abiertos y en obra: se reusan, no se duplican
+                d["via_existente"] = [t["xy"] for t in getattr(c.p, "trazados", {}).values()
+                                      if t.get("xy") and len(t["xy"]) >= 2 and t.get("estado") in (None, "abierto", "construyendo")]
+            d["factor_via"] = 0.25
             with app.test_client() as cl:
                 j = cl.post(f"/api/ruta/{mid}", json=d).get_json() or {}
                 ruta = next((x for x in j.get("rutas", []) if x.get("metodo") == "optima" and x.get("xy_km")), None)
