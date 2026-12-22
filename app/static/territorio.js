@@ -89,6 +89,15 @@
   window.abrirTerritorio = async function () {
     if (!q("ter-canvas")) armar();
     if (window.PARTIDA3D) window.salirPartida3D();
+    if (window.MAPA_ABRIENDO) {                                   // un mapa se está abriendo: no mostrar las partidas del anterior
+      q("ter-mapa-txt").textContent = "Abriendo el mapa… en un momento aparecen sus partidas.";
+      q("ter-partidas").innerHTML = ""; q("ter-nueva").hidden = true; q("ter-juego").hidden = true;
+      const esperado = window.MAPA_ABRIENDO;
+      const reintentar = () => { if (q("vista-territorio").hidden) return;
+        if (window.MAPA_ABRIENDO === esperado) setTimeout(reintentar, 700); else window.abrirTerritorio(); };
+      setTimeout(reintentar, 700);
+      return;
+    }
     const mid = typeof sim !== "undefined" ? sim : null;
     if (!mid) {
       q("ter-mapa-txt").textContent = "Abre un mapa en Terreno o en Mis mapas para poblarlo.";

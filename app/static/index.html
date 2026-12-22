@@ -1593,21 +1593,29 @@ async function abrirMapa(id) {
   if (window.PARTIDA3D) { window.PARTIDA3D = null; window.RED_MAPA = null; }   // la vista de una partida no sigue en otro mapa
   $("mm_error").textContent = "";
   $("estado").textContent = "Abriendo el mapa…";
-  const r = await fetch(`/api/estado/${id}`), s = await r.json();
-  if (!r.ok) { $("estado").textContent = ""; $("mm_error").textContent = s.error; $("error").textContent = s.error; return; }
+  window.MAPA_ABRIENDO = id;                           // Poblamiento espera a que termine (no muestra el mapa anterior)
+  let r, s;
+  try { r = await fetch(`/api/estado/${id}`); s = await r.json(); }
+  catch (e) { r = { ok: false }; s = { error: "No se pudo abrir el mapa: " + e.message }; }
+  if (window.MAPA_ABRIENDO === id) window.MAPA_ABRIENDO = null;
+  if (!r.ok) { $("estado").textContent = ""; $("mm_error").textContent = s.error; $("error").textContent = s.error;
+               if (!$("vista-territorio").hidden && window.abrirTerritorio) abrirTerritorio(); return; }
   if (autoAbrir && autoAbrir !== id) autoAbrir = null;   // el usuario eligió otro mapa: no saltar al terminar
   sim = id; info = s; puntos = []; rutas = null; V = { s: 1, tx: 0, ty: 0 }; det = null;
   cargarRed();
   capa = "satelite";                                   // cada mapa se abre en la vista satélite
   $("mapa").style.setProperty("--ar", s.nx / s.ny);
   $("estado").textContent = `${s.nombre} · ${tamTxt(s)} · cotas de ${fmt(s.z_min)} a ${fmt(s.z_max)} m`;
-  irA("simulador"); cajon("izq", false);
+  const enPoblamiento = !$("vista-territorio").hidden;       // quien esperaba en Poblamiento se queda ahí, con las partidas del mapa
+  if (!enPoblamiento) irA("simulador");
+  cajon("izq", false);
   if (!G3.yaAbrioDer) { G3.yaAbrioDer = true; cajon("der", true); }   // la primera vez se muestra el panel de la vía
   mostrarCapas(); mostrarMetricas(); mostrarAgua(); escalaGrafica(); actualizarPasos();
   $("resultado_ruta").innerHTML = ""; $("error_ruta").textContent = "";
   $("T_ret").value = String(s.agua && s.agua.periodo_retorno_anios ? s.agua.periodo_retorno_anios : 100);
   $("T_dur").value = s.agua && s.agua.duracion_h ? s.agua.duracion_h : 6;
   if (G3.on) abrir3D();
+  if (enPoblamiento && window.abrirTerritorio) abrirTerritorio();
 }
 
 $("indice").innerHTML = '<div class="grupo">Terreno</div>' + [...document.querySelectorAll("#articulo h2")].map(h =>
