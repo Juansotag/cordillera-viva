@@ -830,7 +830,7 @@ window.SERV_MAPA = SERV_MAPA;
                  ["Escuela", f.escolaridad != null ? (f.bachiller ? "bachiller" : `${nf(f.escolaridad)} grados aprobados`) : null],
                  ["Estudia", f.estudia ? `${f.estudia}.° grado` : f.formacion ? `para ${escT(f.formacion)}` : null], ["Título", f.titulo ? escT(f.titulo) : null],
                  ["Trabajo", f.puesto ? escT(f.puesto) : null], ["Alcalde", f.alcalde ? `sí, por el ${escT(f.partido_alcalde || "")}` : null],
-                 ["Concejal", f.concejal ? `por el ${escT(f.concejal)}` : null], ["Embarazada", f.embarazada ? "sí" : null],
+                 ["Concejal", f.concejal ? `por el ${escT(f.concejal)}` : null], ["Embarazada", f.embarazada ? "sí" : null], ["Pensión", f.pension ? `${plata(f.pension)} al mes (la paga la Nación)` : null],
                  ["Religiosidad", f.religiosidad != null ? nf(f.religiosidad, 2) : null], ["Antecedentes judiciales", f.antecedentes ? "sí" : null],
                  ["Padre", f.padre ? enlace("persona", f.padre.id, f.padre.nombre) : null], ["Madre", f.madre ? enlace("persona", f.madre.id, f.madre.nombre) : null],
                  ["Pareja", f.pareja ? enlace("persona", f.pareja.id, f.pareja.nombre) : null]])}

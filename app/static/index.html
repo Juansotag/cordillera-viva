@@ -1112,7 +1112,7 @@ dialog .acciones { justify-content: flex-end; }
         <tr><td>Cajero</td><td>1,4</td><td>Bachiller</td><td>El banco</td><td>Uno por cada 150 clientes (hasta 12)</td></tr>
         <tr><td>Cura párroco</td><td>1,2</td><td>De afuera</td><td>La parroquia (lo que falte, la diócesis)</td><td>Uno por parroquia</td></tr>
       </table>
-      <p>Cada mes se llenan las vacantes, primero las más urgentes (médico, capitán, director, profesor...). Se contrata a alguien del territorio que cumpla el requisito, viva a menos de 8 km y gane más con el sueldo que con su tierra: un adulto gana en su finca el sueldo de referencia por 0,9 más 0,4 por cada hectárea que le toca, hasta tres. Entre los que sirven, el más cercano. Si no hay nadie y el puesto lo permite (profesor, director, cajero; médico, capitán y cura siempre), llega alguien de afuera con su familia (35 % de probabilidad cada mes, 60 % para los que solo vienen de afuera) y busca casa cerca. Quien tiene un puesto deja de trabajar su tierra. El que lleva tres meses sin sueldo renuncia. Cuando faltan profesores o enfermeros, o los que hay vinieron de afuera, algunos bachilleres de 17 a 32 años del territorio empiezan a estudiar: dos años para normalista y año y medio para enfermería (mientras tanto trabajan el 30 % en el campo).</p>
+      <p>Cada mes se llenan las vacantes, primero las más urgentes (médico, capitán, director, profesor...). Se contrata a alguien del territorio que cumpla el requisito, viva a menos de 8 km y gane más con el sueldo que con su tierra: un adulto gana en su finca el sueldo de referencia por 0,9 más 0,4 por cada hectárea que le toca, hasta tres. Entre los que sirven, el más cercano. Si no hay nadie y el puesto lo permite (profesor, director, cajero; médico, capitán y cura siempre), llega alguien de afuera con su familia (35 % de probabilidad cada mes, 60 % para los que solo vienen de afuera) y busca casa cerca. Quien tiene un puesto deja de trabajar su tierra. El que lleva tres meses sin sueldo renuncia. Se contrata entre los 18 y los 62 años, y la <b>jubilación es obligatoria</b> a los 65 (el cura, a los 75; el alcalde, que es elegido, no se jubila). El jubilado deja la vacante y, si estuvo al menos 5 años en el puesto, recibe de la Nación una pensión mensual del 65 % de su sueldo con 20 años de servicio, proporcional si fueron menos (con 10 años, el 32,5 %). La pensión no sale del tesoro municipal, sube con el sueldo de referencia cada año y aparece en la ficha de la persona. Cuando faltan profesores o enfermeros, o los que hay vinieron de afuera, algunos bachilleres de 17 a 32 años del territorio empiezan a estudiar: dos años para normalista y año y medio para enfermería (mientras tanto trabajan el 30 % en el campo).</p>
       <h3>La escuela</h3>
       <ol>
         <li><b>Matrícula.</b> Cada febrero, cada familia decide si manda a sus niños de 6 a 17 años sin bachillerato a la sede más cercana, si queda a menos de 3 km. La probabilidad es de 97 %, menos 35 puntos por cada unidad de bienestar por debajo de 0,5, menos 4 puntos por cada año de atraso (edad menos grados menos 7), menos 8 puntos por cada km por encima de 1,5 y menos 15 puntos desde los 16 años. Un niño de 11 años o más que nunca estudió empieza solo con 30 %. Así, casi todos van, salvo los muy pobres, los lejos y los grandes atrasados.</li>
@@ -6788,6 +6788,42 @@ function geometriaCasas() {
       }
     } else cinta(col, xa, ya, xb, yb, w, 0.12, puente, tipo === "escalinata");
   }
+  // esquinas: entre dos calles con andén que se cruzan, el andén da la vuelta a la manzana (si no, quedaba un hueco de
+  // pasto en cada esquina). Los brazos de cada cruce se ordenan por rumbo; entre dos seguidos, el andén izquierdo del
+  // primero y el derecho del segundo se prolongan hasta cortarse
+  const conAnden = (c) => { const [, , , , esVia, , puente, , ancho, tipo] = c; const w = Math.max(2.5, (ancho || 9) - 1);
+    return !esVia && !puente && w >= 5 && (tipo === "damero" || tipo === "ladera" || tipo === "conector" || !tipo); };
+  for (const [kk, brazos] of llegan) {
+    const bs = brazos.filter(o => conAnden(o.c));
+    if (bs.length < 2) continue;
+    const [nx0, ny0] = kk.split(",").map(v => +v / 2000);
+    const ord = bs.map(o => ({ ...o, ang: Math.atan2(o.dy, o.dx) })).sort((a, b) => a.ang - b.ang);
+    for (let q_ = 0; q_ < ord.length; q_++) {
+      const A = ord[q_], Bq = ord[(q_ + 1) % ord.length];
+      let th = Bq.ang - A.ang; if (th <= 0) th += 2 * Math.PI;
+      if (ord.length === 2 && q_ === 1 && th > Math.PI) continue;
+      if (th < 0.35 || th > 2.97) continue;          // casi paralelas o casi en línea: nada que cerrar
+      const offA = (A.w / 2 - 0.6) / 1000, offB = (Bq.w / 2 - 0.6) / 1000;
+      // andén izquierdo de A (hacia B) y derecho de B (hacia A)
+      const nAx = -A.dy, nAy = A.dx, nBx = Bq.dy, nBy = -Bq.dx;
+      const pAx = nx0 + nAx * offA, pAy = ny0 + nAy * offA, pBx = nx0 + nBx * offB, pBy = ny0 + nBy * offB;
+      // pA + t·uA = pB + u·uB
+      const det = A.dx * (-Bq.dy) - A.dy * (-Bq.dx);
+      if (Math.abs(det) < 1e-6) continue;
+      const rx = pBx - pAx, ry = pBy - pAy, t = (rx * (-Bq.dy) - ry * (-Bq.dx)) / det;
+      const cx_ = pAx + A.dx * t, cy_ = pAy + A.dy * t;
+      const rA = recorte(nx0, ny0, A.dx, A.dy, A.c), rB = recorte(nx0, ny0, Bq.dx, Bq.dy, Bq.c);
+      const eAx = pAx + A.dx * rA, eAy = pAy + A.dy * rA, eBx = pBx + Bq.dx * rB, eBy = pBy + Bq.dy * rB;
+      if (Math.hypot(eAx - cx_, eAy - cy_) > 0.015 || Math.hypot(eBx - cx_, eBy - cy_) > 0.015) continue;   // lejos: no
+      // de la punta de cada andén a la esquina, con medio andén de traslape para que no se vea la junta
+      const ext = 0.0006;
+      for (const [ex, ey] of [[eAx, eAy], [eBx, eBy]]) {
+        const L_ = Math.hypot(cx_ - ex, cy_ - ey); if (L_ < 1e-5) continue;
+        const ux = (cx_ - ex) / L_, uy = (cy_ - ey) / L_;
+        cinta([0.74, 0.72, 0.68], ex, ey, cx_ + ux * ext, cy_ + uy * ext, 1.2, 0.28);
+      }
+    }
+  }
   // senderos de las casas del campo: cintas de tierra de 1,4 m (solo cerca de la cámara)
   {
     const [ox_, oy_] = G3.fp ? kmDeMundo(G3.fp.x, G3.fp.z) : kmDeMundo(G3.cam.obj[0], G3.cam.obj[2]);
@@ -7300,6 +7336,14 @@ function tallarCasco(z, F, C, e, su) {
     const ancho = ed.tipo === "iglesia" ? 9 : ed.tipo === "hospital" ? 11 : 9;
     rect(ed.x, ed.y, ux, uy, -ancho, ancho, 6.5 - (FONDO_E[ed.tipo] || 12) - 1.5, 6.2, () => h, 2.5, ["a0", "a1", "b0"]);
   }
+  // terminal, estación y parada: una explanada a la altura del suelo en su centro, con muros donde el corte o el
+  // relleno pasa de 1,1 m (antes quedaban sobre un cimiento de varios metros en la ladera)
+  const PAD_O = { terminal: [-10.5, 10.5, 13], estacion: [-16.5, 16.5, 14.5], parada: [-14.5, 5.5, 5.5] };
+  for (const o of P3.obras || []) {
+    const pd = PAD_O[o.tipo]; if (!pd || !dentro(o.x, o.y, 0.05)) continue;
+    const ux = Math.cos(o.ang || 0), uy = Math.sin(o.ang || 0), h = bil(zN, o.x, o.y);
+    rect(o.x, o.y, ux, uy, pd[0], pd[1], -pd[2], pd[2], () => h, 2.5, ["a0", "a1", "b0", "b1"]);
+  }
   // plaza: un plano con pendiente de 6 % como mucho
   for (const pz of P3.plazas || []) {
     const E = pz.esquinas, x = E.reduce((a, p) => a + p[0], 0) / 4, y = E.reduce((a, p) => a + p[1], 0) / 4;
@@ -7596,6 +7640,14 @@ function dibujar3D() {
   } else {
     const { yaw, pitch, dist, obj } = G3.cam; fov = 0.8; mira = obj;
     ojo = [obj[0] + dist * Math.cos(pitch) * Math.sin(yaw), obj[1] + dist * Math.sin(pitch), obj[2] + dist * Math.cos(pitch) * Math.cos(yaw)];
+    // de cerca, la cámara no sale del mapa: afuera solo se veía el corte del terreno como una pared (en un puerto del
+    // borde, por ejemplo). Se queda en el borde, a la misma altura, mirando al mismo punto. De lejos sí puede salir,
+    // para ver el mapa entero
+    if (dist * L3() < 2.5) {
+      const m = 0.002 * Math.min(1, dist * L3() / 0.5);
+      ojo[0] = Math.min(wX(info.L_km) - m, Math.max(wX(0) + m, ojo[0]));
+      ojo[2] = Math.min(wZ(0) - m, Math.max(wZ(info.L_km_y) + m, ojo[2]));
+    }
     mvp = M4.mul(M4.persp(fov, c.width / c.height, Math.max(1e-6, dist * 0.002), 30), M4.mirar(ojo, obj, [0, 1, 0]));
   }
   // cielo (sin escribir profundidad)

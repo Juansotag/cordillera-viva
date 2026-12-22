@@ -57,6 +57,10 @@ SGP_EDU, SGP_SALUD = 0.85, 0.70  # parte de la nómina de educación y salud que
 SGP_GENERAL = 0.2               # y una participación de propósito general: 0,2 sueldos de referencia por habitante al año
 CLIENTES_CAJERO = 150           # un cajero por cada 150 clientes (ahorradores y deudores) del banco
 MESES_SIN_PAGO = 3              # el que lleva tres meses sin sueldo renuncia
+EDAD_RETIRO = 65                # jubilación obligatoria de los puestos con sueldo (el alcalde, elegido, no se jubila)
+EDAD_RETIRO_CURA = 75           # el cura párroco se retira más tarde
+PENSION_TASA = 0.65             # pensión: 65 % del último sueldo con 20 años de servicio (proporcional si son menos)
+PENSION_MIN_ANIOS = 5           # con menos de cinco años en el puesto no hay pensión
 PARTIDOS = {                    # plataforma: impuesto a los ingresos, tamaño de la nómina, subsidio a los pobres, deuda
     "conservador": {"tasa": 0.015, "nomina": 0.8, "subsidio": 0.0, "deuda": 0.0, "color": "#2a5bd7"},
     "liberal": {"tasa": 0.020, "nomina": 1.0, "subsidio": 0.05, "deuda": 0.5, "color": "#d93a2b"},
@@ -264,7 +268,7 @@ class Fase10:
         if not self.p_vivo[p] or self.p_cargo[p] >= 0 or self.p_grado[p] > 0 or self.p_form[p]:
             return False
         e = self.edad(p)
-        if not (18 <= e <= 62) or self.p_preso[p] > self.semana or self.p_oficio[p] == "tendero":
+        if not (18 <= e <= EDAD_RETIRO - 3) or self.p_preso[p] > self.semana or self.p_oficio[p] == "tendero":
             return False
         if self.p_esc[p] < GRADOS:                      # todo puesto de contrato pide el bachillerato
             return False
@@ -380,12 +384,51 @@ class Fase10:
                     self.p_cargo[p] = -1
                 pu["pid"], pu["desde"], pu["ext"] = -1, -1, False
                 continue
+            tope = EDAD_RETIRO_CURA if pu["tipo"] == "cura" else EDAD_RETIRO
+            if pu["tipo"] != "alcalde" and self.edad(p) >= tope:
+                self._jubilar(pu, p, h, tope)
+                continue
             if pu["tipo"] == "capitan" and self.semana - pu["desde"] >= CAPITAN_SEM:
                 self._despedir(pu, "terminan sus cuatro años")
                 if self.rng.random() < 0.5 or h.id not in self.h_ext:
                     h.historia.append((self.semana, f"{self.p_nombre[p]} se queda a vivir en el territorio."))
                 else:
                     self._se_va(h, "el capitán terminó su periodo y se fue")
+
+    def _jubilar(self, pu, p, h, tope):
+        """Jubilación obligatoria: deja el puesto (que queda vacante) y, si sirvió al menos cinco años, recibe de la
+        Nación una pensión mensual de hasta el 65 % de su sueldo (proporcional a los años, completa con 20)."""
+        anios = max(0.0, (self.semana - pu["desde"]) / SEM) if pu["desde"] >= 0 else 0.0
+        self._despedir(pu, f"se jubila a los {tope} años")
+        if anios >= PENSION_MIN_ANIOS:
+            x = PENSION_TASA * SUELDO_X[pu["tipo"]] * min(1.0, anios / 20.0)     # en sueldos de referencia al mes
+            pens = getattr(self, "pensiones", None)
+            if pens is None:
+                pens = self.pensiones = {}
+            pens[p] = max(pens.get(p, 0.0), x)
+            h.historia.append((self.semana, f"{self.p_nombre[p]} se pensiona tras {anios:.0f} años: "
+                                            f"${_miles(x * self.sueldo_ref)} al mes, que paga la Nación."))
+        else:
+            h.historia.append((self.semana, f"{self.p_nombre[p]} se jubila sin pensión: estuvo menos de "
+                                            f"{PENSION_MIN_ANIOS} años en el puesto."))
+        self._sumar10("jubilados", 1)
+
+    def _pagar_pensiones(self):
+        pens = getattr(self, "pensiones", None)
+        if not pens:
+            return
+        f = 12 / SEM
+        for p in list(pens):
+            if not self.p_vivo[p]:
+                del pens[p]
+                continue
+            h = self.hogares.get(self.p_hogar[p])
+            if h is None or not h.vivo:
+                continue
+            monto = pens[p] * self.sueldo_ref * f
+            h.dinero += monto
+            h.ingreso_sem += monto
+            self._sumar10("pensiones", monto)
 
     def _formacion_mes(self):
         """Bachilleres del territorio que se forman como normalistas o enfermeros cuando hacen falta."""
@@ -464,6 +507,7 @@ class Fase10:
             if h is not None and h.vivo:
                 h.dinero += monto
                 h.ingreso_sem += monto
+        self._pagar_pensiones()
 
     # ------------------------------------------------------------------ el mes
     def _mes_fase10(self):
@@ -1617,6 +1661,7 @@ class FichasSociedad:
                 "estudia": self.p_grado[p] or None, "formacion": self.p_form[p] or None, "puesto": self._puesto_txt(p),
                 "religiosidad": round(self.p_relig[p], 2), "antecedentes": bool(self.p_antec[p]),
                 "embarazada": self.p_emb[p] >= 0 and self.p_vivo[p],
+                "pension": round(getattr(self, "pensiones", {}).get(p, 0.0) * self.sueldo_ref, 1) or None,
                 "concejal": NOMBRE_PARTIDO[concejal] if concejal else None,
                 "alcalde": g.get("alcalde") == p, "partido_alcalde": NOMBRE_PARTIDO.get(g.get("partido")) if g.get("alcalde") == p else None}
 
