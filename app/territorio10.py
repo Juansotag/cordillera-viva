@@ -1285,7 +1285,8 @@ class Fase10:
         self.recorte_policia = False
         if deficit > 0:
             sillas_deuda = sum(1 for _, k in self.gob["concejo"] if PARTIDOS[k]["deuda"] > 0)
-            if sillas_deuda * 2 > len(self.gob["concejo"]) and M.get("deuda", 0.0) < 1.5 * max(rec, 100):
+            if sillas_deuda * 2 > len(self.gob["concejo"]) and M.get("deuda", 0.0) < 1.5 * max(rec, 100) \
+                    and deficit >= max(100.0, 0.03 * gasto(nf)):  # no se pide prestado para un hueco chico
                 self._prestamo_muni(deficit)
                 decision.append(f"pide prestados ${_miles(deficit)}")
                 deficit = 0
@@ -1328,8 +1329,9 @@ class Fase10:
                     deficit -= 12 * self.sueldos["policia"] + T2.SERVICIOS[t][2]
                     if deficit <= 0:
                         break
-        # si sobra, primero se deshace lo recortado: los enfermeros y, de a 5 alumnos, el hacinamiento
-        sobra = M["tesoro"] - self._reserva_nomina() - 200
+        # si sobra, primero se deshace lo recortado: los enfermeros y, de a 5 alumnos, el hacinamiento (con un mes de
+        # nómina guardado basta para esto)
+        sobra = M["tesoro"] - self._reserva_nomina() / 3 - 200
         if deficit <= 0 and not decision and sobra > 0:
             if M.get("enf_frac", 1.0) < 1.0:
                 M["enf_frac"] = 1.0
