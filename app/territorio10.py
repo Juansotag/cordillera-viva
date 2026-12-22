@@ -917,12 +917,12 @@ class Fase10:
 
     def _autonomia(self, rec, gasto_pot):
         """Qué tanto puede pagarse el municipio solo: lo que recaudaría con una tasa del 2,5 % (con la eficiencia de
-        recaudo que tiene: sin funcionarios cobra la mitad), más una quinta parte de lo que tiene guardado, frente a todo lo que cuesta su nómina y su mantenimiento en un año.
+        recaudo que tiene: sin funcionarios cobra la mitad), más una décima parte de lo que tiene guardado, frente a todo lo que cuesta su nómina y su mantenimiento en un año.
         0 = nada (la Nación pone casi todo); 1 o más = se paga solo (la Nación pone el 10 %)."""
         M = self.municipio
         tasa = max(1e-3, self._plataforma()["tasa"])
         base = rec / tasa                                # lo que se gravó el año pasado, con el recaudo que de verdad tiene
-        propio = TASA_REF * base + 0.2 * max(0.0, M["tesoro"])
+        propio = TASA_REF * base + 0.1 * max(0.0, M["tesoro"])
         return propio / max(1.0, gasto_pot)
 
     def _ajustar_sgp(self, a):
@@ -930,11 +930,12 @@ class Fase10:
         de educación, el 85 % de salud y todo el propósito general; con autonomía 1, el 10 % y nada de propósito general."""
         M = self.municipio
         a = max(0.0, min(1.0, a))
+        a = M["auton_s"] = 0.6 * M.get("auton_s", a) + 0.4 * a      # promedio de varios años: un año bueno no basta
         meta_e = max(SGP_MIN, 0.95 - 0.85 * a)
         meta_s = max(SGP_MIN, 0.85 - 0.75 * a)
         meta_g = SGP_GENERAL * (1 - a)
         e0, s0, g0 = self._sgp()
-        paso = lambda v, m, d: v + max(-d, min(d, m - v))
+        paso = lambda v, m, d: v + max(-d / 2, min(d, m - v))       # la Nación se retira despacio y vuelve rápido
         M["sgp_edu"], M["sgp_sal"] = paso(e0, meta_e, SGP_PASO), paso(s0, meta_s, SGP_PASO)
         M["sgp_gen"] = paso(g0, meta_g, SGP_GENERAL * 0.25)
         M["autonomia"] = round(a, 3)
