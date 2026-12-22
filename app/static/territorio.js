@@ -2,7 +2,7 @@
 // Puertos, muelles y embarcaderos, entradas por tierra, minas, bancos y servicios públicos, en (X, Y) px con radio r px.
 const COLOR_MINA_MAPA = { oro: "#e3b32c", carbon: "#1e1e1e", sal: "#f4f4f0", caliza: "#d9d6cc", arena: "#c7ad84" };
 const SERV_MAPA = {               // letra, color
-  escuela: ["E", "#e0a526"], puesto_salud: ["+", "#d6453d"], hospital: ["H", "#b3261e"], alcaldia: ["A", "#6b4fa0"],
+  tienda: ["T", "#c76b12"], iglesia: ["†", "#5b4a3a"], escuela: ["E", "#e0a526"], puesto_salud: ["+", "#d6453d"], hospital: ["H", "#b3261e"], alcaldia: ["A", "#6b4fa0"],
   estacion_policia: ["P", "#3e5a73"], inspeccion: ["I", "#58738c"], carcel: ["C", "#555"], banco: ["$", "#2e7d4f"] };
 function iconoMapa(g, tipo, X, Y, r, chico) {
   g.save(); g.lineJoin = "round"; g.setLineDash([]);
@@ -42,7 +42,7 @@ window.SERV_MAPA = SERV_MAPA;
   const TER = { mid: null, pid: null, estado: null, noticias: [], nNot: 0, verMapa: -1, tUso: 0, base: null, uso: null,
                 vista: null, sondeo: null, marcando: false, puerta: null, tab: "noticias", filtro: "todas",
                 cat: null, sel: ["poblacion", "ha_bosque", "precio_ext_cafe", "lluvia_12m_mm"], tSeries: 0, ficha: null,
-                capas: { senderos: true, transporte: true, minas: true, servicios: true } };
+                capas: { senderos: true, transporte: true, minas: true, servicios: true, tiendas: true } };
   try { Object.assign(TER.capas, JSON.parse(localStorage.getItem("ter_capas") || "{}")); } catch (e) {}
   window.TER = TER;
   const q = id => document.getElementById(id);
@@ -101,6 +101,7 @@ window.SERV_MAPA = SERV_MAPA;
           <label title="Puertos, muelles, embarcaderos y las entradas por tierra"><input type="checkbox" data-capa="transporte">Puertos y entradas</label>
           <label title="Minas abiertas y yacimientos descubiertos"><input type="checkbox" data-capa="minas">Minas</label>
           <label title="Escuelas, puestos de salud, alcaldía, policía, hospital y bancos"><input type="checkbox" data-capa="servicios">Servicios y bancos</label>
+          <label title="Tiendas: compran afuera y venden en el pueblo"><input type="checkbox" data-capa="tiendas">Tiendas</label>
         </div>
         <div class="ter-leyenda" id="ter-leyenda"></div>
         <div class="ter-aviso" id="ter-aviso" hidden></div>
@@ -226,7 +227,7 @@ window.SERV_MAPA = SERV_MAPA;
     window.PARTIDA3D = { mid: TER.mid, pid: TER.pid, casas: d.casas, servicios: d.servicios, pueblos: d.pueblos, semana: d.semana, nombre: d.nombre, anio: d.anio,
                          animales: d.animales, especies: d.especies, edificios: d.edificios || [], calles: d.calles || [],
                          plazas: d.plazas || [], reses: d.reses || [], canales: d.canales || [], senderos: d.senderos || [],
-                         obras: d.obras || [], bancos: d.bancos || [] };
+                         obras: d.obras || [], bancos: d.bancos || [], tiendas: d.tiendas || [] };
     {                                                             // el uso del suelo, para el minimapa de primera persona
       const P3 = window.PARTIDA3D, im = new Image();
       im.onload = () => { if (window.PARTIDA3D === P3) P3.usoIm = im; };
@@ -305,6 +306,7 @@ window.SERV_MAPA = SERV_MAPA;
       const tiposS = new Set((f2.servicios || []).map(s_ => s_.tipo));
       for (const t of Object.keys(NOM_S)) if (tiposS.has(t)) cam.push(ic(t, NOM_S[t]));
       if ((f2.bancos || []).length) cam.push(ic("banco", "Banco"));
+      if ((f2.tiendas || []).length) cam.push(ic("tienda", "Tienda"));
       if ((f2.minas || []).length) cam.push(ic("mina_oro", "Mina (color según el mineral)"));
     }
     el.innerHTML = usos.join("") + cam.join("") || `<span class="nota">Todavía no hay nada sembrado.</span>`;
@@ -441,6 +443,10 @@ window.SERV_MAPA = SERV_MAPA;
           if (s_.tipo === "banco" && s_.id != null) TER.iconos.push({ X, Y, r: rI + 2, ft: "banco", fi: s_.id });
           else if (s_.k != null) TER.iconos.push({ X, Y, r: rI + 2, ft: "servicio", fi: s_.k });
         }
+      }
+      if (TER.capas.tiendas) for (const t of f2.tiendas || []) {
+        const [X, Y] = P(t.x, t.y); iconoMapa(g, "tienda", X + rI * 0.6, Y - rI * 0.6, rI * 0.8);
+        TER.iconos.push({ X: X + rI * 0.6, Y: Y - rI * 0.6, r: rI + 1, ft: "tienda", fi: t.id });
       }
       const sem = TER.estado.resumen.semana;
       for (const e of f2.eventos_recientes) {
@@ -693,19 +699,52 @@ window.SERV_MAPA = SERV_MAPA;
   }
   const plata = v => v == null ? null : `$${nf(v, Math.abs(v) < 100 ? 1 : 0)}`;
   const lista = (xs, f, max = 60) => xs.length ? `<ul>${xs.slice(0, max).map(f).join("")}</ul>${xs.length > max ? `<p class="nota">… y ${nf(xs.length - max)} más.</p>` : ""}` : `<p class="nota">Ninguno.</p>`;
+  const staff = r => r.id != null ? `<li>${enlace("persona", r.id, r.nombre)}${r.familia ? ` · ${enlace("hogar", r.hogar, r.familia)}` : ""}${r.afuera ? " · vino de afuera" : ""}</li>` : `<li>${escT(r.nombre)}</li>`;
+  function htmlGobierno(f) {
+    if (!f.concejo) return "";
+    const col = n => { const P = f.partidos && f.partidos[n]; return P ? `<i class="partido" style="background:${P.color}"></i>` : ""; };
+    const pr = f.presupuesto;
+    let h = `<h3>Alcalde</h3>${f.alcalde ? `<p>${enlace("persona", f.alcalde.id, f.alcalde.nombre)} · ${col(f.partido)}${escT(f.partido || "")}</p>` : `<p class="nota">Todavía no hay alcalde.</p>`}
+      ${f.plataforma ? `<p class="nota">Su plataforma: impuesto del ${nf(100 * f.plataforma.tasa, 1)} % sobre los ingresos, nómina ${f.plataforma.nomina >= 1.2 ? "grande" : f.plataforma.nomina <= 0.9 ? "pequeña" : "normal"}, ${f.plataforma.subsidio ? `subsidio del ${nf(100 * f.plataforma.subsidio)} % de lo que sobre` : "sin subsidio"} y ${f.plataforma.deuda ? "acepta deuda" : "sin deuda"}. Se cobra el ${nf(f.tasa_efectiva, 2)} % (eficiencia del recaudo ${nf(100 * f.eficiencia)} %).</p>` : ""}
+      ${f.proxima != null ? `<p class="nota">Próximas elecciones: ${fecha(f.proxima).toLowerCase()}.</p>` : ""}
+      <h3>Concejo (${nf(f.concejo.length)})</h3><ul>${f.concejo.map(r => `<li>${col(r.partido)}${enlace("persona", r.id, r.nombre)} · ${escT(r.partido)}${r.puesto ? ` · ${escT(r.puesto)}` : ""}</li>`).join("")}</ul>
+      <h3>Funcionarios</h3>${lista(f.funcionarios || [], staff)}
+      ${pr ? `<h3>Presupuesto del año ${pr.anio}</h3>${tabla([["Recaudo del año anterior", plata(pr.recaudo)], ["Transferencias de la Nación", plata(pr.transferencias)], ["Nómina", plata(pr.nomina)], ["Mantenimiento", plata(pr.mantenimiento)], ["Funcionarios aprobados", nf(pr.funcionarios)], ["Nómina de este mes", plata(f.nomina_mes)]])}${pr.decisiones && pr.decisiones.length ? `<p class="nota">El concejo: ${pr.decisiones.map(escT).join("; ")}.</p>` : ""}` : ""}`;
+    if (f.elecciones && f.elecciones.length) {
+      h += `<h3>Elecciones</h3>` + f.elecciones.slice(0, 4).map(e => {
+        const tot = Object.values(e.votos).reduce((a, b) => a + b, 0) || 1;
+        return `<p><b>${fecha(e.semana)}</b>${e.motivo !== "periodo" ? ` (${e.motivo === "censura" ? "tras la censura" : "anticipadas"})` : ""}: gana ${escT(e.alcalde)} (${escT(e.partido)}). Votó el ${nf(100 * e.votantes / Math.max(1, e.adultos))} %.</p>
+          ${tabla(Object.entries(e.votos).sort((a, b) => b[1] - a[1]).map(([k, v]) => [col(k) + escT(k), `${nf(100 * v / tot)} % · ${nf(e.sillas[k] || 0)} concejales`]))}`; }).join("");
+    }
+    return h;
+  }
   const persona = r => `<li>${enlace("persona", r.id, r.nombre)}, ${nf(r.edad)} años${r.hogar != null ? ` · ${enlace("hogar", r.hogar, r.familia)}` : ""}`;
   // ------------------------------------------------------------ tabla de las familias
   const COLS_FAM = [["familia", "Familia", 0], ["pueblo", "Pueblo", 0], ["personas", "Personas", 0], ["medio", "Vive de", 0],
+                    ["oficio", "Puesto u oficio", 0], ["escolaridad", "Escuela (años, adultos)", 1], ["estudian", "Estudian", 0],
                     ["riqueza", "Riqueza $", 0], ["dinero", "Efectivo $", 0], ["ahorro", "Ahorro $", 0], ["deuda", "Deuda $", 0],
                     ["ingreso", "Ingreso $/sem", 2], ["carga_t", "Carga t/año", 2], ["ha", "Tierra ha", 2], ["lotes", "Lotes", 0],
                     ["reses", "Reses", 0], ["mulas", "Mulas", 0]];
-  async function pintarFamilias(recargar = true) {
-    const c = q("ter-cuerpo");
+  function abrirFamiliasGrande() {
+    let el = q("ter-fam-ov");
+    if (!el) {
+      el = document.createElement("div"); el.id = "ter-fam-ov"; el.className = "sx"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Familias");
+      el.innerHTML = `<div class="sx-hoja tb-hoja"><header class="sx-cab"><div class="sx-tit"><h2>Familias</h2><span class="sx-sub">Clic en una fila para ver su ficha, su casa y sus lotes en el mapa</span></div>
+        <div><button class="boton claro peque" id="ter-fam-ov-x">Cerrar</button></div></header><div class="tb-cuerpo" id="ter-fam-ov-c" style="background:var(--papel)"></div></div>`;
+      document.body.appendChild(el);
+      q("ter-fam-ov-x").onclick = () => { el.hidden = true; TER.famGrande = false; pintarCuerpo(); };
+    }
+    el.hidden = false; TER.famGrande = true;
+    pintarFamilias(!TER.fam, q("ter-fam-ov-c"));
+  }
+  async function pintarFamilias(recargar = true, cont = null) {
+    const grande = !!cont;
+    const c = cont || q("ter-cuerpo");
     if (recargar || !TER.fam) {
       if (!TER.fam) c.innerHTML = `<div class="ter-ficha"><p class="nota">Cargando…</p></div>`;
       try { const j = await api(`/${TER.pid}/familias`); TER.fam = { filas: j.familias, semana: j.semana }; }
       catch (e) { c.innerHTML = `<div class="ter-ficha"><p class="nota">${escT(e.message)}</p></div>`; return; }
-      if (TER.tab !== "familias") return;
+      if (TER.tab !== "familias" && !grande) return;
     }
     TER.famOrden = TER.famOrden || { k: "riqueza", d: -1 };
     const o = TER.famOrden, filtro = (TER.famFiltro || "").toLowerCase();
@@ -716,21 +755,25 @@ window.SERV_MAPA = SERV_MAPA;
     c.innerHTML = `<div class="ter-fam">
       <div class="ter-fam-barra"><input type="search" id="ter-fam-q" placeholder="Buscar familia, pueblo u oficio" value="${escT(TER.famFiltro || "")}">
         <label title="Pinta cada casa en el mapa según la columna por la que ordenas: de azul (poco) a rojo (mucho)"><input type="checkbox" id="ter-fam-pinta" ${TER.famPinta ? "checked" : ""}> Pintar en el mapa</label>
-        <button class="boton claro peque" id="ter-fam-csv">CSV</button></div>
+        <button class="boton claro peque" id="ter-fam-csv">CSV</button>${grande ? "" : `<button class="boton peque" id="ter-fam-grande">Pantalla grande</button>`}</div>
       <p class="nota">${nf(filas.length)} de ${nf(TER.fam.filas.length)} familias · ${fecha(TER.fam.semana)}. Total: riqueza ${plata(tot("riqueza"))}, deuda ${plata(tot("deuda"))}, ${nf(tot("ha"), 0)} ha. Clic en una columna para ordenar; en una fila para ver su ficha, su casa y sus lotes.</p>
       ${TER.famPinta ? `<div class="ter-fam-escala"><span>poco</span><i></i><span>mucho</span> <small>${escT(COLS_FAM.find(x => x[0] === o.k)[1])}</small></div>` : ""}
-      <div class="ter-fam-tabla"><table><thead><tr>${COLS_FAM.map(([k, n]) => `<th data-k="${k}" class="${o.k === k ? (o.d > 0 ? "asc" : "desc") : ""}">${escT(n)}</th>`).join("")}</tr></thead>
-      <tbody>${filas.slice(0, 400).map(f => `<tr data-id="${f.id}" class="${TER.resalta && TER.ficha && TER.ficha.id === f.id ? "sel" : ""}">${COLS_FAM.map(([k, , d]) =>
+      <div class="ter-fam-tabla${grande ? " grande" : ""}"><table><thead><tr>${COLS_FAM.map(([k, n]) => `<th data-k="${k}" class="${o.k === k ? (o.d > 0 ? "asc" : "desc") : ""}">${escT(n)}</th>`).join("")}</tr></thead>
+      <tbody>${filas.slice(0, grande ? 3000 : 400).map(f => `<tr data-id="${f.id}" class="${TER.resalta && TER.ficha && TER.ficha.id === f.id ? "sel" : ""}">${COLS_FAM.map(([k, , d]) =>
         `<td>${typeof f[k] === "number" ? nf(f[k], d) : escT(f[k])}${k === "familia" && f.presta ? ' <small title="Presta plata a sus vecinos">$</small>' : ""}${k === "deuda" && f.mora ? ` <small title="Meses en mora">(${f.mora})</small>` : ""}</td>`).join("")}</tr>`).join("")}</tbody></table>
-      ${filas.length > 400 ? `<p class="nota">Se muestran las primeras 400; busca o reordena para ver otras.</p>` : ""}</div></div>`;
-    c.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => { const k = th.dataset.k; TER.famOrden = { k, d: o.k === k ? -o.d : (typeof TER.fam.filas[0]?.[k] === "string" ? 1 : -1) }; pintarFamilias(false); dibujar(); });
+      ${filas.length > (grande ? 3000 : 400) ? `<p class="nota">Se muestran las primeras ${grande ? 3000 : 400}; busca o reordena para ver otras.</p>` : ""}</div></div>`;
+    const otra = () => pintarFamilias(false, cont);
+    const sel = x => c.querySelector(x);
+    c.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => { const k = th.dataset.k; TER.famOrden = { k, d: o.k === k ? -o.d : (typeof TER.fam.filas[0]?.[k] === "string" ? 1 : -1) }; otra(); dibujar(); });
     c.querySelectorAll("tr[data-id]").forEach(tr => tr.onclick = async () => {
-      const id = +tr.dataset.id, f = TER.fam.filas.find(x => x.id === id);
+      const id = +tr.dataset.id;
+      if (grande) { q("ter-fam-ov").hidden = true; TER.famGrande = false; }
       await verFicha("hogar", id); encuadrarResalta();
     });
-    const qi = q("ter-fam-q"); qi.oninput = () => { TER.famFiltro = qi.value; const pos = qi.selectionStart; pintarFamilias(false); const n = q("ter-fam-q"); n.focus(); n.setSelectionRange(pos, pos); };
-    q("ter-fam-pinta").onchange = ev => { TER.famPinta = ev.target.checked; pintarFamilias(false); dibujar(); };
-    q("ter-fam-csv").onclick = () => {
+    const qi = sel("#ter-fam-q"); qi.oninput = () => { TER.famFiltro = qi.value; const pos = qi.selectionStart; otra(); const n = sel("#ter-fam-q"); n.focus(); n.setSelectionRange(pos, pos); };
+    sel("#ter-fam-pinta").onchange = ev => { TER.famPinta = ev.target.checked; otra(); dibujar(); };
+    if (sel("#ter-fam-grande")) sel("#ter-fam-grande").onclick = abrirFamiliasGrande;
+    sel("#ter-fam-csv").onclick = () => {
       const cab = COLS_FAM.map(x => x[0]).concat(["presta", "mora", "x_km", "y_km"]);
       const csv = [cab.join(",")].concat(filas.map(f => cab.map(k => { const v = k === "x_km" ? f.x : k === "y_km" ? f.y : f[k]; return typeof v === "string" ? `"${v.replace(/"/g, '""')}"` : v ?? ""; }).join(","))).join("\n");
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" })); a.download = `familias_semana_${TER.fam.semana}.csv`; a.click();
@@ -772,7 +815,11 @@ window.SERV_MAPA = SERV_MAPA;
                  ["Bienestar", nf(f.bienestar, 2)], ["Llegó", fecha(f.llego_semana)], ["Reses", f.reses || null], ["Mulas", f.mulas || null],
                  ["Arriero", f.arriero ? "sí" : null], ["Minero", f.minero ? `en la mina de ${escT(f.minero)}` : null],
                  ["Semilla mejorada", f.semilla_mejorada ? "sí" : null], ["Fertilizante", f.fertilizante ? "sí" : null]])}
-        <h3>Personas</h3><ul>${f.miembros.map(m => `<li>${enlace("persona", m.id, m.nombre)}, ${m.sexo}, ${nf(m.edad)} años${m.vivo ? (m.preso ? " · en la cárcel" : m.herido ? " · herido" : "") : ` (${escT(m.causa === "se fue" ? "se fue" : m.causa === "huyó" ? "huyó" : "murió" + (m.causa ? ": " + m.causa : ""))})`}</li>`).join("")}</ul>
+        <h3>Personas</h3><ul>${f.miembros.map(m => { const x = (f.miembros_extra || {})[m.id] || {};
+          return `<li>${enlace("persona", m.id, m.nombre)}, ${m.sexo}, ${nf(m.edad)} años${m.vivo ? (m.preso ? " · en la cárcel" : m.herido ? " · herido" : "") : ` (${escT(m.causa === "se fue" ? "se fue" : m.causa === "huyó" ? "huyó" : "murió" + (m.causa ? ": " + m.causa : ""))})`}${x.puesto ? ` · ${escT(x.puesto)}` : ""}${x.estudia ? ` · cursa ${x.estudia}.°` : ""}${x.esc != null && m.vivo && m.edad >= 18 ? ` · ${x.esc >= 11 ? "bachiller" : nf(x.esc) + " años de escuela"}` : ""}${x.embarazada ? " · embarazada" : ""}</li>`; }).join("")}</ul>
+        ${f.casa_propia != null ? `<p class="nota">Casa ${f.casa_propia ? "propia" : "ajena"}${f.casa_en_su_tierra ? ", en su propia tierra" : ", fuera de sus lotes"}${f.casas_vacias ? `; además tiene ${f.casas_vacias} casa(s) vacía(s) para vender` : ""}.</p>` : ""}
+        ${f.tiendas && f.tiendas.length ? `<h3>Tiendas</h3><ul>${f.tiendas.map(t => `<li>${enlace("tienda", t.id, "tienda de " + t.duenio)}: vende ${plata(t.ventas_mes)} al mes y gana ${plata(t.ganancia_mes)}</li>`).join("")}</ul>` : ""}
+        ${f.acciones && f.acciones.length ? `<h3>Acciones</h3><ul>${f.acciones.map(a => `<li>${enlace("banco", a.id, a.banco)}: ${nf(a.pct, 1)} %</li>`).join("")}</ul>` : ""}
         <h3>Lotes</h3>${f.lotes.length ? `<ul>${f.lotes.map(l => `<li>${escT(l.cultivo || "")}: ${nf(l.ha, 2)} ha, ${escT(l.estado)}</li>`).join("")}</ul>` : `<p class="nota">Sin tierra.</p>`}
         ${Object.keys(f.despensa).length ? `<h3>Despensa</h3>${tabla(Object.entries(f.despensa).map(([k, v]) => [escT(k), nf(v, 1)]))}` : ""}
         ${f.deudores && f.deudores.length ? `<h3>Le deben</h3><ul>${f.deudores.map(r => `<li>${enlace("hogar", r.id, r.nombre)}: ${plata(r.deuda)}</li>`).join("")}</ul>` : ""}
@@ -780,6 +827,11 @@ window.SERV_MAPA = SERV_MAPA;
     } else if (f.tipo === "persona") {
       h = `<h2>${escT(f.nombre)}</h2><div class="sub">${f.sexo}, ${nf(f.edad)} años${f.vivo ? "" : f.causa === "se fue" ? " · se fue del territorio" : ` · murió (${escT(f.causa)})`}</div>
         ${tabla([["Nació", fecha(Math.max(0, f.nacio_semana))], ["Salud", f.vivo ? nf(f.salud, 2) : null], ["Hogar", enlace("hogar", f.hogar, "ver hogar")],
+                 ["Escuela", f.escolaridad != null ? (f.bachiller ? "bachiller" : `${nf(f.escolaridad)} grados aprobados`) : null],
+                 ["Estudia", f.estudia ? `${f.estudia}.° grado` : f.formacion ? `para ${escT(f.formacion)}` : null], ["Título", f.titulo ? escT(f.titulo) : null],
+                 ["Trabajo", f.puesto ? escT(f.puesto) : null], ["Alcalde", f.alcalde ? `sí, por el ${escT(f.partido_alcalde || "")}` : null],
+                 ["Concejal", f.concejal ? `por el ${escT(f.concejal)}` : null], ["Embarazada", f.embarazada ? "sí" : null],
+                 ["Religiosidad", f.religiosidad != null ? nf(f.religiosidad, 2) : null], ["Antecedentes judiciales", f.antecedentes ? "sí" : null],
                  ["Padre", f.padre ? enlace("persona", f.padre.id, f.padre.nombre) : null], ["Madre", f.madre ? enlace("persona", f.madre.id, f.madre.nombre) : null],
                  ["Pareja", f.pareja ? enlace("persona", f.pareja.id, f.pareja.nombre) : null]])}
         ${f.hijos.length ? `<h3>Hijos</h3><ul>${f.hijos.map(x => `<li>${enlace("persona", x.id, x.nombre)}${x.vivo ? "" : " (ya no está)"}</li>`).join("")}</ul>` : ""}`;
@@ -791,30 +843,59 @@ window.SERV_MAPA = SERV_MAPA;
         ${f.servicios && f.servicios.length ? `<h3>Servicios</h3><p>${f.servicios.map(escT).join(", ")}</p>` : ""}
         ${Object.keys(f.usos_ha).length ? `<h3>Lo que se cultiva alrededor</h3>${tabla(Object.entries(f.usos_ha).map(([k, v]) => [escT(k), `${nf(v, 1)} ha`]))}` : ""}
         ${f.hogares_cerca.length ? `<h3>Familias cerca</h3><p>${f.hogares_cerca.map(x => enlace("hogar", x.id, x.nombre)).join(", ")}</p>` : ""}
-        <p><a data-centrar="${f.x},${f.y}">Ver en el mapa</a></p>${hist(f.historia)}`;
+        <p><a data-centrar="${f.x},${f.y}">Ver en el mapa</a> · ${enlace("iglesia", f.id, "su iglesia")}</p>${hist(f.historia)}`;
     } else if (f.tipo === "servicio") {
       const t = f.servicio;
       h = `<h2>${escT(f.nombre)}</h2><div class="sub">${f.abierto_semana != null ? `desde el ${fecha(f.abierto_semana).toLowerCase()}` : ""} · le cuesta al municipio $${nf(f.costo_anual)} al año</div>`;
-      if (t === "escuela") h += `${tabla([["Alumnos", nf(f.n_alumnos)]])}<p class="nota">${escT(f.nota)}</p><h3>Alumnos</h3>${lista(f.alumnos, r => persona(r) + "</li>")}`;
+      if (t === "escuela" && f.cursos) {
+        const gr = g => g.length === 1 ? `${g[0]}.°` : `${g[0]}.° a ${g.at(-1)}.° (multigrado)`;
+        h += `${tabla([["Sede", f.sede_n > 1 ? `sede ${f.sede_n}` : "principal"], ["Alumnos", nf(f.n_alumnos)], ["Aulas", `${nf(f.aulas)} (caben ${nf(f.capacidad)})`],
+                       ["Cursos", nf(f.cursos.length)], ["Profesores con curso", f.cobertura_docente != null ? `${nf(100 * f.cobertura_docente)} % del año pasado` : null],
+                       ["Repitencia (todo el territorio)", f.edu && f.edu.repitencia != null ? `${nf(f.edu.repitencia, 1)} %` : null],
+                       ["Cobertura (todo el territorio)", f.edu && f.edu.cobertura != null ? `${nf(f.edu.cobertura)} % de los de 6 a 16 años` : null],
+                       ["Bachilleres graduados el año pasado", f.edu ? nf(f.edu.graduados) : null],
+                       ["Sueldo de un profesor", f.sueldos ? `$${nf(f.sueldos.profesor, 1)} al mes` : null]])}
+          <h3>Director</h3>${lista(f.director, r => r.id != null ? persona(r) + `${r.afuera ? " · vino de afuera" : ""}</li>` : `<li>${escT(r.nombre)}</li>`)}
+          <h3>Cursos</h3><table class="cursos">${f.cursos.map(c_ => `<tr><td>${gr(c_.grados)} · ${nf(c_.n)} alumnos</td><td>${c_.profesor.id != null ? enlace("persona", c_.profesor.id, c_.profesor.nombre) + (c_.profesor.afuera ? " <small>(de afuera)</small>" : "") : escT(c_.profesor.nombre)}</td></tr>`).join("")}</table>
+          <p class="nota">${escT(f.nota)}</p><h3>Alumnos</h3>${lista(f.alumnos, r => persona(r) + ` · ${r.grado}.°</li>`, 80)}`;
+      } else if (t === "escuela") h += `${tabla([["Alumnos", nf(f.n_alumnos)]])}<p class="nota">${escT(f.nota)}</p><h3>Alumnos</h3>${lista(f.alumnos, r => persona(r) + "</li>")}`;
       else if (t === "puesto_salud" || t === "hospital")
         h += `${tabla([["Familias que atiende", nf(f.hogares_cubiertos)], ["Enfermos ahora", nf(f.n_enfermos)], ["Epidemias", f.epidemias.length ? f.epidemias.map(escT).join(", ") : null]])}
+          ${f.medicos ? `<h3>Médicos</h3>${lista(f.medicos, staff)}<h3>Enfermeros</h3>${lista(f.enfermeros, staff)}${f.reduccion != null ? `<p class="nota">Con este personal baja el riesgo de morir un ${nf(100 * f.reduccion)} % en las familias que atiende.</p>` : ""}` : ""}
           <p class="nota">${escT(f.nota)}</p><h3>Enfermos y heridos</h3>${lista(f.enfermos, r => persona(r) + ` · salud ${nf(r.salud, 2)}${r.herido ? " · herido" : ""}</li>`)}`;
       else if (t === "carcel") h += `${tabla([["Presos", nf(f.n_presos)]])}<p class="nota">${escT(f.nota)}</p>
           <h3>Presos</h3>${lista(f.presos, r => persona(r) + `${r.motivo ? ` · por ${escT(r.motivo)}` : ""} · sale en el ${fecha(r.sale_semana).toLowerCase()}</li>`)}`;
       else if (t === "estacion_policia" || t === "inspeccion")
         h += `${tabla([["Familias que cuida", nf(f.hogares_cubiertos)], ["Presos de su zona", nf(f.n_presos)],
                        ...Object.entries(f.delitos || {}).map(([k, n]) => [`${escT(k[0].toUpperCase() + k.slice(1))} (último mes, todo el territorio)`, nf(n)])])}
+          ${f.capitan && f.capitan.length ? `<h3>Capitán</h3>${lista(f.capitan, r => r.id != null ? persona(r) + ` · hasta el ${fecha(r.hasta).toLowerCase()}</li>` : `<li>${escT(r.nombre)}</li>`)}` : ""}
+          ${f.agentes ? `<h3>Agentes (${nf(f.agentes.length)})</h3>${lista(f.agentes, staff)}<p class="nota">Un agente por cada 6 delitos al año en su zona (${nf(f.delitos_anio || 0, 1)} el último año), al menos uno y como mucho uno por cada 400 habitantes. Se contrata gente del territorio: bachiller y sin antecedentes.</p>` : ""}
           <p class="nota">${escT(f.nota)}</p>${f.presos.length ? `<h3>Presos de su zona</h3>${lista(f.presos, r => persona(r) + "</li>")}` : ""}`;
       else if (t === "alcaldia")
         h += tabla([["Municipio", escT(f.municipio || "")], ["Tesoro", plata(f.tesoro)], ["Recaudo del año", plata(f.recaudo_anio)],
                     ["Costo anual de los servicios", plata(f.costo_anual_servicios)], ["Deuda", f.deuda > 0.5 ? `${plata(f.deuda)} con ${escT(f.acreedor || "")}` : null]])
-          + `<h3>Servicios del municipio</h3><p>${f.servicios.map(escT).join(", ")}</p>`;
+          + `<h3>Servicios del municipio</h3><p>${f.servicios.map(escT).join(", ")}</p>` + htmlGobierno(f);
       h += `<p><a data-centrar="${f.x},${f.y}">Ver en el mapa</a></p>`;
+    } else if (f.tipo === "iglesia") {
+      h = `<h2>${escT(f.nombre)}</h2><div class="sub">${f.parroquia ? "parroquia" : "capilla"}</div>
+        ${f.parroquia ? tabla([["En la caja", plata(f.caja)], ["Diezmo recogido este año", plata(f.diezmo_anio)], ["Pastoral social repartida este año", plata(f.pastoral_anio)]]) : ""}
+        ${f.cura && f.cura.length ? `<h3>Cura párroco</h3>${lista(f.cura, staff)}` : ""}
+        ${f.beneficiarios && f.beneficiarios.length ? `<h3>Familias que recibieron la pastoral el último mes</h3><ul>${f.beneficiarios.map(r => `<li>${enlace("hogar", r.hogar, r.familia)}</li>`).join("")}</ul>` : ""}
+        <p class="nota">${escT(f.nota)}</p><p><a data-centrar="${f.x},${f.y}">Ver en el mapa</a></p>`;
+    } else if (f.tipo === "tienda") {
+      h = `<h2>${escT(f.nombre)}</h2><div class="sub">${enlace("hogar", f.hogar, f.familia || "")} · desde el ${fecha(f.desde).toLowerCase()}</div>
+        ${tabla([["Ventas del mes", plata(f.ventas_mes)], ["Ganancia del mes", plata(f.ganancia_mes)], ["Margen en su zona", `${nf(f.margen, 1)} % sobre el precio de afuera`],
+                 ["Otras tiendas en su zona", nf(f.competidores)]])}
+        ${Object.keys(f.rubros || {}).length ? `<h3>Qué vende</h3>${tabla(Object.entries(f.rubros).map(([k, v]) => [escT(k), plata(v)]))}` : ""}
+        ${f.ayudantes.length ? `<h3>Ayudantes</h3>${lista(f.ayudantes, r => persona(r) + "</li>")}` : ""}
+        <p class="nota">${escT(f.nota)}</p><p><a data-centrar="${f.x},${f.y}">Ver en el mapa</a></p>`;
     } else if (f.tipo === "banco") {
       h = `<h2>${escT(f.nombre)}</h2><div class="sub">${escT(f.clase)}${f.pueblo ? ` en ${escT(f.pueblo)}` : ""}${f.abierto_semana != null ? ` · desde el ${fecha(f.abierto_semana).toLowerCase()}` : ""}</div>
         ${tabla([["Dueño", f.dueno ? enlace("hogar", f.dueno.id, f.dueno.nombre) : null], ["Depósitos", plata(f.depositos)], ["Préstamos", plata(f.prestamos_total)],
                  ["Reservas (encaje)", plata(f.reservas)], ["Colocado afuera", plata(f.afuera)], ["Capital", plata(f.capital)],
                  ["Tasa de los préstamos", `${nf(f.tasa_prestamo, 1)} % al año`], ["Tasa de los ahorros", `${nf(f.tasa_deposito, 1)} % al año`]])}
+        ${f.accionistas ? `<h3>Accionistas</h3><ul>${f.accionistas.map(r => `<li>${r.id != null ? enlace("hogar", r.id, r.nombre) : escT(r.nombre)}: ${nf(r.pct, 1)} %</li>`).join("")}</ul>` : ""}
+        ${f.cajeros ? `<h3>Cajeros (${nf(f.cajeros.length)})</h3>${lista(f.cajeros, staff)}<p class="nota">Un cajero por cada 150 clientes (${nf(f.clientes || 0)} ahora). Los accionistas son familias prestamistas que compran las acciones de afuera y reciben los dividendos.</p>` : ""}
         <h3>Préstamos (${nf(f.prestamos.length)})</h3>${lista(f.prestamos, r => `<li>${r.id != null ? enlace("hogar", r.id, r.nombre) : escT(r.nombre)}: ${plata(r.deuda)}${r.tasa_mes != null ? ` al ${nf(r.tasa_mes, 2)} % mensual` : ""}${r.mora ? ` · ${r.mora} meses en mora` : ""}</li>`)}
         <h3>Ahorradores (${nf(f.ahorradores.length)})</h3>${lista(f.ahorradores, r => `<li>${enlace("hogar", r.id, r.nombre)}: ${plata(r.ahorro)}</li>`, 40)}
         <p><a data-centrar="${f.x},${f.y}">Ver en el mapa</a></p>`;

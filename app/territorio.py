@@ -28,6 +28,7 @@ import territorio6 as T6
 import territorio7 as T7
 import territorio8 as T8
 import territorio9 as T9
+import territorio10 as T10
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SEM_ANIO = 52
@@ -151,7 +152,7 @@ class Hogar:
         self.boga = False
 
 
-class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
+class Partida(T10.FichasSociedad, T10.Fase10, T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
     """Estado completo de una partida. Se avanza con paso(); todo lo aleatorio sale de self.rng (repetible)."""
     _ESTACION = ESTACION
 
@@ -581,7 +582,14 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
         if hasattr(self, "p_herido"):
             self.p_herido.append(0)
             self.p_preso.append(-1)
+        if hasattr(self, "p_esc"):                       # fase 10: escolaridad, religiosidad, cargo...
+            self._persona_extra(pid, padre, madre)
         return pid
+
+    def _ape1(self, p):
+        """Primer apellido de la persona p (el nombre es «Nombre Apellido1 [Apellido2]»)."""
+        t = self.p_nombre[p].split()
+        return t[1] if len(t) > 1 else ""
 
     def edad(self, p):
         return (self.semana - self.p_nac[p]) / SEM_ANIO
@@ -597,15 +605,16 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
         ape = str(self.rng.choice(N["apellidos"]))
         h = self._nuevo_hogar(ape)
         h.fundador = inicial or self.semana < SEM_ANIO * 2
-        padre = self._nueva_persona(0, float(self.rng.uniform(19, 42)), h.id, apellido=ape)
-        madre = self._nueva_persona(1, float(self.rng.uniform(17, 38)), h.id, apellido=str(self.rng.choice(N["apellidos"])))
+        ape_m = str(self.rng.choice(N["apellidos"]))
+        padre = self._nueva_persona(0, float(self.rng.uniform(19, 42)), h.id, apellido=f"{ape} {self.rng.choice(N['apellidos'])}")
+        madre = self._nueva_persona(1, float(self.rng.uniform(17, 38)), h.id, apellido=f"{ape_m} {self.rng.choice(N['apellidos'])}")
         self.p_pareja[padre], self.p_pareja[madre] = madre, padre
         h.miembros = [padre, madre]
         n_hijos = int(self.rng.integers(0, L["hijos_max"] + 1))
         ed_m = self.edad(madre)
         for _ in range(n_hijos):
             e = float(self.rng.uniform(0, max(0.5, min(16, ed_m - 16))))
-            h.miembros.append(self._nueva_persona(int(self.rng.integers(0, 2)), e, h.id, padre, madre, ape))
+            h.miembros.append(self._nueva_persona(int(self.rng.integers(0, 2)), e, h.id, padre, madre, f"{ape} {ape_m}"))
         h.dinero = float(np.exp(math.log(L["dinero_mediana"]) + L["dinero_sigma"] * self.rng.standard_normal()))
         h.mulas = int(self.rng.random() < 0.4)
         h.despensa = {"maiz": 120.0 + 25 * len(h.miembros), "frijol": 30.0, "panela": 10.0}
@@ -633,6 +642,8 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
             self.uso[celdas[:, 0], celdas[:, 1]] = SOLAR
         h.casa = int(flat)
         h.mercado = int(self._mercado_celda(flat))
+        if hasattr(self, "predios"):                       # la casa queda registrada a nombre de la familia
+            self.predios[int(flat)] = h.id
 
     def _buscar_sitio(self, desde, radio_km=None, cerca_de=None):
         """Celda para una casa nueva. Sin radio: la mejor zona de colonización de todo el mapa (frontera), con algo de
@@ -738,9 +749,14 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
                 continue
             e = self.edad(p)
             base = Tb["jornales_adulto_sem"] if 15 <= e < 60 else Tb["jornales_joven_sem"] if (10 <= e < 15 or 60 <= e < 72) else 0
+            if base and hasattr(self, "p_esc"):              # estudia, tiene un puesto, está embarazada (fase 10)
+                base *= self._factor_jornal(p)
             j += base * (0.4 + 0.6 * self.p_salud[p])
         herr = 1.0 if h.herr_sem < Tb["vida_herramientas_sem"] else Tb["sin_herramientas"]
-        escuela = 1.05 if getattr(h, "serv", {}).get("escuela") else 1.0
+        if hasattr(self, "p_esc"):
+            escuela = self._factor_escolaridad(h)               # lo que la gente aprendió en la escuela
+        else:
+            escuela = 1.05 if getattr(h, "serv", {}).get("escuela") else 1.0
         return j * (1 - Tb["fraccion_casa"]) * herr * escuela
 
     def _carga(self, h):
@@ -839,7 +855,7 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
                 val = ap * anual * precio / trabajo
             # árboles a tumbar: cuesta trabajo
             arb = (self.arb[fi, fj] >= 2).sum(axis=1)
-            val = val - 0.02 * arb - 0.003 * np.hypot(fi - ci, fj - cj)
+            val = val - 0.02 * arb - 0.012 * np.hypot(fi - ci, fj - cj)      # mejor pegado a la casa
             val = val + self.rng.gumbel(size=val.shape) * 0.05
             q = int(np.argmax(val))
             if val[q] > m_v and ap[q] > 0.15:
@@ -887,12 +903,20 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
         lt.lluvia = lt.lluvia_esp = 0.0
         lt.insumos = (1 if h.semilla else 0) + (2 if h.fertil else 0)
         if h.semilla and h.dinero > self.p_ext["semilla"] * lt.ha:
-            h.dinero -= self.p_ext["semilla"] * lt.ha * (1 + self.E["mercado"]["margen_importacion"])
+            if getattr(self, "sociedad_v", 0) >= 1:
+                h.dinero -= self._precio_import(h, "semilla", 0.0) * lt.ha
+                self._registrar_compra(h, "semilla", lt.ha)
+            else:
+                h.dinero -= self.p_ext["semilla"] * lt.ha * (1 + self.E["mercado"]["margen_importacion"])
             self.contador["importaciones"] = self.contador.get("importaciones", 0) + self.p_ext["semilla"] * lt.ha
         else:
             lt.insumos &= ~1
         if h.fertil and h.dinero > self.p_ext["fertilizante"] * lt.ha:
-            h.dinero -= self.p_ext["fertilizante"] * lt.ha * (1 + self.E["mercado"]["margen_importacion"])
+            if getattr(self, "sociedad_v", 0) >= 1:
+                h.dinero -= self._precio_import(h, "fertilizante", 0.0) * lt.ha
+                self._registrar_compra(h, "fertilizante", lt.ha)
+            else:
+                h.dinero -= self.p_ext["fertilizante"] * lt.ha * (1 + self.E["mercado"]["margen_importacion"])
             self.contador["importaciones"] = self.contador.get("importaciones", 0) + self.p_ext["fertilizante"] * lt.ha
             i, j = np.divmod(lt.celdas, self.nx)
             self.fert[i, j] = np.minimum(1.0, self.fert[i, j] + 0.08)
@@ -973,6 +997,8 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
         if nuevo_mes:
             self._llegadas()
         self._hogares_semana(mes, nuevo_mes)
+        if getattr(self, "sociedad_v", 0) >= 1:
+            self._semana_fase10()
         self._fauna_semana()
         self._mercados()
         self._consumo()
@@ -984,6 +1010,7 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
             self._mes_fase6()
             self._mes_fase8()
             self._mes_fase7()
+            self._mes_fase10()
             self._estado_mes()
             self._plagas_mes()
             self._epidemias_mes()
@@ -1385,12 +1412,18 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
                     compras["herramientas"] = 1
                 if any(self.p_salud[p] < 0.6 for p in h.miembros if self.p_vivo[p]):
                     compras["medicinas"] = 2
+                soc = getattr(self, "sociedad_v", 0) >= 1
                 for g, q in compras.items():
-                    precio = self.p_ext[g] * (1 + self.E["mercado"]["margen_importacion"]) + cm * (1 if g != "herramientas" else 5)
+                    if soc:                                  # las tiendas de la zona ponen el margen (fase 10)
+                        precio = self._precio_import(h, g, cm * (1 if g != "herramientas" else 5))
+                    else:
+                        precio = self.p_ext[g] * (1 + self.E["mercado"]["margen_importacion"]) + cm * (1 if g != "herramientas" else 5)
                     q = min(q, h.dinero / max(precio, 1e-6))
                     if q <= 0:
                         continue
                     h.dinero -= q * precio
+                    if soc and g != "sal":
+                        self._registrar_compra(h, g, q)
                     kg_g += q * B[g].get("kg_unidad", 1.0)
                     if g == "sal":
                         # sal de las minas del territorio: lo que paga el hogar (sin el flete) le llega al salinero
@@ -1538,43 +1571,89 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
                     causa = "epidemia"
                 self._muere(p, causa)
                 muertes[causa] = muertes.get(causa, 0) + 1
-        # nacimientos
+        # nacimientos: la mujer en edad, con pareja y sin un bebé de menos de 2 años queda embarazada con la probabilidad
+        # de la fecundidad (que baja con su escolaridad); nueve meses después nace la criatura, con los dos apellidos
+        emb = getattr(self, "p_emb", None)
         for p in vivos:
             if not self.p_vivo[p] or self.p_sexo[p] != 1:
                 continue
             e = self.edad(p)
             par = self.p_pareja[p]
-            if not (Dm["edad_madre"][0] <= e <= Dm["edad_madre"][1]) or par < 0 or not self.p_vivo[par]:
-                continue
             h = self.hogares[self.p_hogar[p]]
-            hijos_peq = sum(1 for q in h.miembros if self.p_vivo[q] and self.edad(q) < 2)
-            if hijos_peq:
-                continue
-            tierra = sum(self.lotes[l].ha for l in h.lotes) / max(1, len(h.miembros))
-            f = Dm["fecundidad_anual"] * float(np.clip(h.bienestar * 1.4, 0.3, 1.25)) * (0.7 if tierra < 0.15 and self.semana - h.llego > 52 else 1)
-            if self.rng.random() < f / 12:
-                hijo = self._nueva_persona(int(self.rng.integers(0, 2)), 0, h.id, par, p, h.apellido)
+            if emb is not None and emb[p] >= 0:
+                if emb[p] > self.semana:
+                    continue
+                emb[p] = -1                                 # parto
+                padre_ = par if par >= 0 else -1
+            else:
+                if not (Dm["edad_madre"][0] <= e <= Dm["edad_madre"][1]) or par < 0 or not self.p_vivo[par]:
+                    continue
+                hijos_peq = sum(1 for q in h.miembros if self.p_vivo[q] and self.edad(q) < 2)
+                if hijos_peq:
+                    continue
+                tierra = sum(self.lotes[l].ha for l in h.lotes) / max(1, len(h.miembros))
+                f = Dm["fecundidad_anual"] * float(np.clip(h.bienestar * 1.4, 0.3, 1.25)) * (0.7 if tierra < 0.15 and self.semana - h.llego > 52 else 1)
+                if emb is not None:
+                    f *= self._factor_fecundidad(p)
+                if self.rng.random() >= f / 12:
+                    continue
+                if emb is not None:
+                    emb[p] = self.semana + 39                # nueve meses
+                    continue
+                padre_ = par
+            if True:
+                ape = f"{self._ape1(padre_)} {self._ape1(p)}".strip() if padre_ >= 0 else f"{self._ape1(p)}"
+                hijo = self._nueva_persona(int(self.rng.integers(0, 2)), 0, h.id, padre_, p, ape)
                 self.p_nac[hijo] = self.semana
                 h.miembros.append(hijo)
                 nacimientos += 1
                 if "primer_nacimiento" not in self.hitos:
                     self.hitos.add("primer_nacimiento")
                     self._noticia("poblacion", f"Nace {self.p_nombre[hijo]}, la primera criatura nacida en el territorio.", *self._xy(h.casa))
-        # parejas nuevas: forman hogar y buscan tierra
-        solteros = [p for p in vivos if self.p_vivo[p] and self.p_pareja[p] < 0 and self.edad(p) >= Dm["edad_pareja"]
-                    and self.edad(p) < 45]
+        # parejas nuevas. Cada soltero (o viudo de menos de 60) busca cada mes con una probabilidad fija; la candidata
+        # se escoge entre las solteras con un peso que cae con la distancia entre las casas (a la mitad cada 1,4 km),
+        # con la diferencia de edad (lo usual: él unos 3 años mayor) y con lo distinto de su escolaridad. Si no hay nadie
+        # cerca, muchas veces ese mes no pasa nada. No se casan hermanos, ni padres con hijos, ni los de una misma casa.
+        def soltero(p):
+            e = self.edad(p)
+            return self.p_vivo[p] and Dm["edad_pareja"] <= e < (60 if self.p_pareja[p] == -2 else 45) and self.p_pareja[p] in (-1, -2) \
+                and (not hasattr(self, "p_preso") or self.p_preso[p] <= self.semana)
+        solteros = [p for p in vivos if soltero(p)]
         hombres = [p for p in solteros if self.p_sexo[p] == 0]
         mujeres = [p for p in solteros if self.p_sexo[p] == 1]
         self.rng.shuffle(hombres)
+        if mujeres:
+            xy = np.array([self._xy(self.hogares[self.p_hogar[q]].casa) if self.hogares[self.p_hogar[q]].casa >= 0 else (-99, -99)
+                           for q in mujeres])
+            ed = np.array([self.edad(q) for q in mujeres])
+            es = np.array([self.p_esc[q] if hasattr(self, "p_esc") else 0.0 for q in mujeres])
+            libre = np.ones(len(mujeres), bool)
         for hm in hombres:
-            if self.rng.random() > Dm["prob_pareja_mes"] or not mujeres:
+            if self.rng.random() > Dm["prob_pareja_mes"] or not mujeres or not libre.any():
                 continue
-            k = int(self.rng.integers(0, len(mujeres)))
-            mj = mujeres[k]
-            if self.p_hogar[mj] == self.p_hogar[hm]:
+            hh = self.hogares[self.p_hogar[hm]]
+            if hh.casa < 0:
                 continue
-            mujeres.pop(k)
-            self._casar(hm, mj)
+            x, y = self._xy(hh.casa)
+            d = np.hypot(xy[:, 0] - x, xy[:, 1] - y)
+            e_h = self.edad(hm)
+            w = np.exp(-d / 2.0) * np.exp(-np.abs(e_h - ed - 3) / 6.0)
+            if hasattr(self, "p_esc"):
+                w = w * np.exp(-np.abs(es - self.p_esc[hm]) / 6.0)
+            pa, ma = self.p_padre[hm], self.p_madre[hm]
+            for k_, q in enumerate(mujeres):                # parientes y gente de la misma casa: no
+                if not libre[k_]:
+                    continue
+                if self.p_hogar[q] == self.p_hogar[hm] or (pa >= 0 and self.p_padre[q] == pa) or (ma >= 0 and self.p_madre[q] == ma) \
+                        or self.p_padre[q] == hm or self.p_madre[hm] == q:
+                    w[k_] = 0.0
+            w = np.where(libre, w, 0.0)
+            tot = float(w.sum())
+            if tot <= 1e-9 or self.rng.random() > min(1.0, tot):
+                continue
+            k = int(self.rng.choice(len(mujeres), p=w / tot))
+            libre[k] = False
+            self._casar(hm, mujeres[k])
         self.contador["nacimientos"] = nacimientos
         for c, n in muertes.items():
             self.contador[f"muertes_{c}"] = n
@@ -1601,16 +1680,7 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
             herederos = [self.hogares[x] for x in h.hijos_hogares if self.hogares[x].vivo]
             menores = [q for q in h.miembros if self.p_vivo[q]]
             if herederos:
-                lotes = list(h.lotes)
-                h.lotes = []
-                for k_, lid in enumerate(lotes):
-                    hh = herederos[k_ % len(herederos)]
-                    self.lotes[lid].hogar = hh.id
-                    hh.lotes.append(lid)
-                parte = h.dinero / len(herederos)
-                for hh in herederos:
-                    hh.dinero += parte
-                    hh.historia.append((self.semana, f"Hereda tierra de la familia {h.apellido}."))
+                self._repartir_herencia(h, herederos)
                 for q in menores:
                     hh = herederos[0]
                     hh.miembros.append(q)
@@ -1621,10 +1691,82 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
             else:
                 self._se_va(h, "quedaron solo menores, que se fueron con parientes de afuera")
 
+    def _juntar_hogar(self, v, destino):
+        """El hogar v se quedó sin nadie (su gente se fue a vivir a 'destino'): tierra, plata, animales y casa pasan allá."""
+        for lid in list(v.lotes):
+            if lid in self.lotes:
+                self.lotes[lid].hogar = destino.id
+                destino.lotes.append(lid)
+        v.lotes = []
+        destino.dinero += v.dinero
+        v.dinero = 0.0
+        if getattr(v, "ahorro", 0.0) > 0 and hasattr(self, "_retirar"):
+            self._retirar(v, v.ahorro)
+        destino.dinero += v.dinero
+        v.dinero = 0.0
+        if getattr(v, "deuda", 0.0) > 0:
+            if getattr(destino, "deuda", 0.0) <= 0:
+                destino.acreedor, destino.tasa = getattr(v, "acreedor", None), getattr(v, "tasa", 0.0)
+            destino.deuda = getattr(destino, "deuda", 0.0) + v.deuda
+            v.deuda = 0.0
+        destino.reses += v.reses
+        destino.mulas += v.mulas
+        v.reses = v.mulas = 0
+        if v.casa >= 0 and hasattr(self, "casas_vacias"):
+            self.casas_vacias[int(v.casa)] = destino.id
+        v.vivo = False
+
+    def _repartir_herencia(self, h, herederos):
+        """Reparte lo del hogar h por partes iguales entre los hogares de sus hijos e hijas: los lotes por área (cada lote
+        va al que menos ha recibido), la plata y el ahorro en partes iguales y la casa queda a nombre del que menos
+        tierra recibió."""
+        lotes = sorted(h.lotes, key=lambda l: -self.lotes[l].ha if l in self.lotes else 0)
+        h.lotes = []
+        rec = {hh.id: 0.0 for hh in herederos}
+        for lid in lotes:
+            if lid not in self.lotes:
+                continue
+            hh = min(herederos, key=lambda x: rec[x.id])
+            self.lotes[lid].hogar = hh.id
+            hh.lotes.append(lid)
+            rec[hh.id] += self.lotes[lid].ha
+        plata = h.dinero + getattr(h, "ahorro", 0.0)
+        h.dinero = 0.0
+        if getattr(h, "ahorro", 0.0) > 0 and hasattr(self, "_retirar"):
+            try:
+                self._retirar(h, h.ahorro)
+            except Exception:  # noqa: BLE001
+                pass
+            h.dinero = 0.0
+        if hasattr(h, "ahorro"):
+            h.ahorro = 0.0
+        reses = h.reses
+        h.reses = 0
+        for k_, hh in enumerate(herederos):
+            hh.dinero += plata / len(herederos)
+            hh.reses += reses // len(herederos) + (1 if k_ < reses % len(herederos) else 0)
+            hh.historia.append((self.semana, f"Hereda de la familia {h.apellido}: {rec[hh.id]:.1f} ha y ${plata / len(herederos):.0f}."))
+        if h.casa >= 0 and hasattr(self, "casas_vacias"):
+            dueno = min(herederos, key=lambda x: rec[x.id])
+            self.casas_vacias[int(h.casa)] = dueno.id
+
     def _casar(self, hm, mj):
         Dm = self.E["demografia"]
         hp, mp = self.hogares[self.p_hogar[hm]], self.hogares[self.p_hogar[mj]]
-        ape = self.p_nombre[hm].split(" ", 1)[1] if " " in self.p_nombre[hm] else hp.apellido
+        # un viudo o una viuda con casa propia recibe a su nueva pareja en su casa (con sus hijos y su tierra)
+        for cabeza, otro, hc, ho in ((hm, mj, hp, mp), (mj, hm, mp, hp)):
+            if self.p_pareja[cabeza] == -2 and hc.casa >= 0 and not any(
+                    self.p_vivo[q] and q in (self.p_padre[cabeza], self.p_madre[cabeza]) for q in hc.miembros):
+                if otro in ho.miembros:
+                    ho.miembros.remove(otro)
+                hc.miembros.append(otro)
+                self.p_hogar[otro] = hc.id
+                self.p_pareja[hm], self.p_pareja[mj] = mj, hm
+                hc.historia.append((self.semana, f"{self.p_nombre[cabeza]} se vuelve a casar, con {self.p_nombre[otro]}."))
+                if not [q for q in ho.miembros if self.p_vivo[q]]:
+                    self._juntar_hogar(ho, hc)
+                return
+        ape = self._ape1(hm) or hp.apellido
         nuevo = self._nuevo_hogar(ape)
         for p, viejo in ((hm, hp), (mj, mp)):
             if p in viejo.miembros:
@@ -1639,18 +1781,33 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
         hp.hijos_hogares.append(nuevo.id)
         mp.hijos_hogares.append(nuevo.id)
         nuevo.despensa = {"maiz": 60.0}
-        nuevo.semilla, nuevo.fertil = hp.semilla, hp.fertil
-        # tierra: un lote de los padres si les sobra; casa cerca de ellos o en la frontera
-        if len(hp.lotes) >= 3:
-            lid = hp.lotes.pop()
+        nuevo.semilla, nuevo.fertil = hp.semilla or mp.semilla, hp.fertil or mp.fertil
+        for v in (hp, mp):                                   # si una de las casas queda vacía, lo suyo pasa al hogar nuevo
+            if v.vivo and not [q for q in v.miembros if self.p_vivo[q]]:
+                self._juntar_hogar(v, nuevo)
+        # se van a vivir cerca de la familia de él o de la de ella: más probable donde hay más tierra que repartir
+        ha_p = sum(self.lotes[l].ha for l in hp.lotes if l in self.lotes)
+        ha_m = sum(self.lotes[l].ha for l in mp.lotes if l in self.lotes)
+        lado = hp if self.rng.random() < (ha_p + 1) / (ha_p + ha_m + 2) else mp
+        if lado.casa < 0:
+            lado = hp if lado is mp else mp
+        if len(lado.lotes) >= 3:                              # un lote de esa familia, si le sobran
+            lid = lado.lotes.pop()
             self.lotes[lid].hogar = nuevo.id
             nuevo.lotes.append(lid)
-        casa = self._buscar_sitio(hp.casa, radio_km=1.5, cerca_de=hp.casa) or self._buscar_sitio(hp.casa)
+        casa = None
+        if hasattr(self, "_casa_vacia"):
+            casa = self._casa_vacia(nuevo, lado.casa, 1.5)
+        if casa is None and lado.casa >= 0:
+            casa = self._buscar_sitio(lado.casa, radio_km=1.5, cerca_de=lado.casa)
+        if casa is None:
+            casa = self._buscar_sitio(max(hp.casa, mp.casa))
         if casa is None:
             self._se_va(nuevo, "no encontraron tierra para su hogar")
             return
         self._poner_casa(nuevo, casa)
-        nuevo.historia.append((self.semana, f"{self.p_nombre[hm]} y {self.p_nombre[mj]} forman hogar."))
+        nuevo.historia.append((self.semana, f"{self.p_nombre[hm]} y {self.p_nombre[mj]} forman hogar, cerca de la familia "
+                                            f"{'de él' if lado is hp else 'de ella'}."))
 
     # ------------------------------------------------------------------ asentamientos
     def _asentamientos_mes(self):
@@ -2023,6 +2180,7 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
         self._registrar_fase6(put)
         self._registrar_fase7(put)
         self._registrar_fase8(put)
+        self._registrar_fase10(put)
 
     # ------------------------------------------------------------------ vistas para la página
     def resumen(self):
@@ -2168,7 +2326,8 @@ class Partida(T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fas
                     "padre": {"id": self.p_padre[p], "nombre": self.p_nombre[self.p_padre[p]]} if self.p_padre[p] >= 0 else None,
                     "madre": {"id": self.p_madre[p], "nombre": self.p_nombre[self.p_madre[p]]} if self.p_madre[p] >= 0 else None,
                     "pareja": {"id": self.p_pareja[p], "nombre": self.p_nombre[self.p_pareja[p]]} if self.p_pareja[p] >= 0 else None,
-                    "hijos": [{"id": q, "nombre": self.p_nombre[q], "vivo": self.p_vivo[q]} for q in hijos]}
+                    "hijos": [{"id": q, "nombre": self.p_nombre[q], "vivo": self.p_vivo[q]} for q in hijos],
+                    **(self.persona_social(p) if hasattr(self, "persona_social") else {})}
         if tipo == "pueblo":
             a = next((a for a in self.asentamientos if str(a["id"]) == str(ident)), None)
             if not a:

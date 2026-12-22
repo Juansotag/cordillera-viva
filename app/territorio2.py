@@ -524,7 +524,10 @@ class Fase2:
         M = self.municipio
         # funcionamiento de lo que ya existe
         pob = self.series["poblacion"][-1] if self.series.get("poblacion") else 0
-        anual = sum(SERVICIOS[s["tipo"]][2] for s in self.servicios) * (1 + pob / 1000)   # maestros, médicos, policías
+        if getattr(self, "sociedad_v", 0) >= 1:          # el personal se paga aparte (fase 10): aquí solo el edificio
+            anual = 0.3 * sum(SERVICIOS[s["tipo"]][2] for s in self.servicios)
+        else:
+            anual = sum(SERVICIOS[s["tipo"]][2] for s in self.servicios) * (1 + pob / 1000)   # maestros, médicos, policías
         anual += self._mantenimiento_red()                             # mantenimiento por km y año
         M["costo_anual"] = anual
         pago = min(M["tesoro"], anual / 12)
@@ -551,6 +554,8 @@ class Fase2:
         if cab and pob_t >= 3000 and ("hospital", cab["id"]) not in tiene:
             pedidos.append(("hospital", cab))
         for tipo, a in pedidos:
+            if getattr(self, "cerrados", {}).get((tipo, a["id"]), -1) > self.semana:
+                continue                                  # el concejo lo cerró hace poco
             costo = SERVICIOS[tipo][1]
             if M["tesoro"] - costo < 80:
                 break
@@ -559,6 +564,8 @@ class Fase2:
             self._sumar("gasto_municipal", costo)
             self.pool_materiales += 0.3 * costo
             self.servicios.append({"tipo": tipo, "asent": a["id"], "semana": self.semana, "i": a["i"], "j": a["j"]})
+            if hasattr(self, "_sid") and getattr(self, "sociedad_v", 0) >= 1:
+                self._sid(self.servicios[-1])
             txt = f"Se inaugura {'la' if SERVICIOS[tipo][0][-1] in 'aón' and tipo != 'hospital' else 'el'} {SERVICIOS[tipo][0]} de {a['nombre']}."
             if tipo == "hospital":
                 txt = f"Se inaugura el hospital de {a['nombre']}."
@@ -568,8 +575,9 @@ class Fase2:
             self._noticia("estado", txt, *self._xy(a["i"] * self.nx + a["j"]))
         self._jarillon(M)
         self._reserva_forestal()
-        if M["tesoro"] > 300:
-            g = self._mejorar_caminos(M["tesoro"] - 200, rebaja=0.5 if M["tesoro"] > 5000 else 1.0)
+        res = 200 + (self._reserva_nomina() if getattr(self, "sociedad_v", 0) >= 1 else 0.0)   # la nómina va primero
+        if M["tesoro"] > res + 100:
+            g = self._mejorar_caminos(M["tesoro"] - res, rebaja=0.5 if M["tesoro"] > 5000 else 1.0)
             M["tesoro"] -= g
             M["gasto_anio"] += g
             self._sumar("gasto_municipal", g)
@@ -652,7 +660,10 @@ class Fase2:
         if self.municipio is None or ingreso <= 0:
             return 0.0
         M = self.municipio
-        tasa = 0.03 if M["tesoro"] < 3 * max(M.get("costo_anual", 0.0), 300.0) else 0.01
+        if getattr(self, "sociedad_v", 0) >= 1 and getattr(self, "gob", None):
+            tasa = self._tasa_impuesto()                   # la del partido del alcalde, por la eficiencia del recaudo
+        else:
+            tasa = 0.03 if M["tesoro"] < 3 * max(M.get("costo_anual", 0.0), 300.0) else 0.01
         t = tasa * ingreso
         h.dinero -= t
         self.municipio["tesoro"] += t
@@ -1120,6 +1131,8 @@ class Fase2:
                 if a and math.hypot(a["i"] - i, a["j"] - j) * self.dx < 1800:
                     f *= 4.0
                     ep["_h"] = True
+        if getattr(self, "sociedad_v", 0) >= 1:
+            return f * self._efecto_salud(h)              # según el centro de salud y su personal (fase 10)
         serv = getattr(h, "serv", {})
         if serv.get("hospital"):
             f *= 0.55 if f > 1 else 0.6
@@ -1176,7 +1189,10 @@ class Fase2:
             if deses <= 0:
                 continue
             serv = getattr(h, "serv", {})
-            p = 0.02 * deses * (0.5 + gini) * (0.6 if serv.get("estacion_policia") or serv.get("inspeccion") else 1.0)
+            if getattr(self, "sociedad_v", 0) >= 1:
+                p = 0.02 * deses * (0.5 + gini) * self._efecto_policia(h)
+            else:
+                p = 0.02 * deses * (0.5 + gini) * (0.6 if serv.get("estacion_policia") or serv.get("inspeccion") else 1.0)
             if self.rng.random() >= p:
                 continue
             adultos = [q for q in h.miembros if self.p_vivo[q] and 16 <= self.edad(q) < 60 and self.p_preso[q] < self.semana]
@@ -1220,10 +1236,17 @@ class Fase2:
             cab_carcel = any(s["tipo"] == "carcel" for s in self.servicios)
             r = float(self.rng.random())
             desenlace = "impune"
-            if policia and r < 0.55:
+            if getattr(self, "sociedad_v", 0) >= 1:
+                policia = self._policia_de(victima) is not None
+                umbral = self._prob_captura(victima)
+            else:
+                umbral = 0.55
+            if policia and r < umbral:
                 if cab_carcel:
                     semanas = int(self.rng.integers(8, 40)) * (4 if tipo == "asesinato" else 1)
                     self.p_preso[autor] = self.semana + semanas
+                    if hasattr(self, "p_antec"):
+                        self.p_antec[autor] = True
                     desenlace = "cárcel"
                     h.historia.append((self.semana, f"{self.p_nombre[autor]} va a la cárcel por {tipo}."))
                 else:
@@ -1514,6 +1537,7 @@ class Fase2:
                 "obras": [{k: o[k] for k in ("tipo", "x", "y", "chico", "nombre", "ref") if k in o} for o in self.obras_vista()]
                 if hasattr(self, "obras_vista") else [],
                 "bancos": [{"x": b["x"], "y": b["y"], "nombre": b["nombre"], "id": b["id"]} for b in self.bancos_vista()] if hasattr(self, "bancos_vista") else [],
+                "tiendas": self.tiendas_vista() if hasattr(self, "tiendas_vista") else [],
                 "trazos_pendientes": len(getattr(self, "trazos_pendientes", []))}
 
     def riesgo(self):

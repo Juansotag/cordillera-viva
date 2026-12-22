@@ -2204,6 +2204,7 @@ def _cargar_corredor(mid, pid):
     p._migrar_fase6()                                # crédito, flete variable, pesca de oficio (fase 6)
     p._migrar_fase8()                                # bancos y prestamistas (fase 8)
     p._migrar_fase7()                                # salidas, navegación y colonización desde la puerta (fase 7)
+    p._migrar_fase10()                               # la sociedad: escuela, puestos, gobierno, tiendas (fase 10)
     c = territorio.Corredor(p, carpeta)
     with _CANDADO_P:
         PARTIDAS.setdefault((mid, pid), c)
@@ -2369,6 +2370,11 @@ def api_ter_vista3d(mid, pid):
                     ex, ey, fx, fy = pl["edif"][g]
                     edificios.append({"tipo": t_, "x": round(ex / 1000, 5), "y": round(ey / 1000, 5), "fx": round(fx, 4),
                                       "fy": round(fy, 4), "asent": aid})
+            for s_ in getattr(p, "servicios", []):         # sedes nuevas de la escuela (fase 10): fuera del plano
+                if s_.get("asent") == aid and s_["tipo"] == "escuela" and s_.get("sede", 1) > 1:
+                    edificios.append({"tipo": "escuela", "x": round((s_["j"] + 0.5) * p.dx / 1000, 5),
+                                      "y": round((s_["i"] + 0.5) * p.dx / 1000, 5), "fx": 1.0, "fy": 0.0, "asent": aid,
+                                      "sid": s_.get("sid")})
             for c_ in pl.get("calles", []):
                 xm, ym = (c_[0] + c_[2]) / 2, (c_[1] + c_[3]) / 2
                 im = int(np.clip(ym * 1000 / p.dx, 0, p.ny - 1))
@@ -2403,7 +2409,7 @@ def api_ter_vista3d(mid, pid):
                                                  for q in c_["celdas"]]} for c_ in getattr(p, "canales", [])]
         out = {"casas": casas, "vias": vias, "servicios": servicios, "pueblos": pueblos, "nombre": p.nombre, "anio": p.semana // 52,
                "edificios": edificios, "calles": calles, "plazas": plazas, "reses": reses, "canales": canales,
-               "obras": obras, "bancos": bancos,
+               "obras": obras, "bancos": bancos, "tiendas": p.tiendas_vista() if hasattr(p, "tiendas_vista") else [],
                "senderos": p.senderos_vista() if hasattr(p, "senderos_vista") else [],
                "semana": p.semana, "animales": f3["animales"], "especies": list(f3.get("nombres", {}).keys())}
     return jsonify(out)

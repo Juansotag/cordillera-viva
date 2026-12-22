@@ -1004,8 +1004,13 @@ dialog .acciones { justify-content: flex-end; }
 
       <h2 id="g-pob-gente">Nacer, crecer y morir</h2>
       <table>
-        <tr><td>Parejas</td><td>Desde los 18 años, con probabilidad mensual de 3 % de formar pareja.</td></tr>
-        <tr><td>Nacimientos</td><td>Mujeres de 16 a 44 años con pareja: fecundidad de 0,22 hijos por año.</td></tr>
+        <tr><td>Parejas</td><td>Cada soltero de 18 a 44 años (o viudo de menos de 60) busca pareja cada mes con una probabilidad de 3 %. La candidata sale de las solteras con un peso que cae a la mitad cada 1,4 km de distancia entre las casas, que prefiere que él sea unos 3 años mayor (cae a la mitad con 4 años de diferencia sobre eso) y que se parezcan en años de escuela. Si no hay nadie cerca, muchas veces ese mes no pasa nada. No se casan hermanos, ni padres con hijos, ni dos de la misma casa.</td></tr>
+        <tr><td>Hogar nuevo</td><td>La pareja se va a vivir cerca de la familia de él o de la de ella (más probable donde hay más tierra que repartir); esa familia le da un lote si tiene 3 o más, y cada una el 12 % de su plata. Si hay una casa vacía cerca, la compran. Un viudo o una viuda con casa propia recibe a su nueva pareja en su casa, con sus hijos y su tierra.</td></tr>
+        <tr><td>Apellidos</td><td>Los hijos llevan el primer apellido del padre y el primero de la madre. El hogar se conoce por el primer apellido del esposo.</td></tr>
+        <tr><td>Embarazo y nacimiento</td><td>Mujeres de 16 a 44 años con pareja y sin un bebé de menos de 2 años en la casa: quedan embarazadas con una probabilidad de 0,22 al año (ajustada por el bienestar de la casa y la tierra por persona), que baja hasta 30 % con su escolaridad (una bachiller). Nueve meses después nace la criatura. Mientras está embarazada trabaja el 60 % en el campo.</td></tr>
+        <tr><td>Hijos que se van</td><td>Los hijos solteros de 20 a 40 años se van a vivir solos con una probabilidad de 0,8 % al mes (1,5 veces más si hay menos de media hectárea por adulto en la casa, tres veces más si trabajan a más de 3 km), con el 5 % de la plata de los padres, cerca de la casa o de su trabajo.</td></tr>
+        <tr><td>Padres viejos</td><td>Cuando todos en la casa tienen 65 años o más (o queda uno solo de 60 o más), reparten sus propiedades por partes iguales entre los hogares de sus hijos e hijas (los lotes por área, la plata, el ahorro y las reses) y se van a vivir con el hijo o la hija de más plata; su deuda va con ellos. La casa queda vacía a nombre del heredero que recibió menos tierra, que la puede vender.</td></tr>
+        <tr><td>Herencia</td><td>Cuando un hogar se queda sin adultos, lo suyo se reparte igual entre los hogares de sus hijos e hijas: cada lote va al que menos área ha recibido.</td></tr>
         <tr><td>Mortalidad</td><td>Base de 0,6 % al año, que crece con la edad según una curva de Gompertz (pendiente 0,085 desde los 60 años); 8 % de mortalidad infantil; más riesgo con mala salud.</td></tr>
         <tr><td>Fiebres</td><td>En tierra caliente y húmeda (más de 24 °C y 2.200 mm al año) el riesgo de enfermar y morir se multiplica por 1,6.</td></tr>
         <tr><td>Trabajo</td><td>Un adulto aporta 5,5 jornales por semana y un joven 2,5; una cuarta parte se va en la casa. Sin herramientas, que duran unas 156 semanas, se trabaja al 70 %.</td></tr>
@@ -1089,6 +1094,74 @@ dialog .acciones { justify-content: flex-end; }
       </table>
       <p>Un caserío con más de un año que baja de 25 personas desaparece, salvo el de la puerta.</p>
       <p><b>Vivir en el casco.</b> La mayoría de las familias vive en su finca, así que un pueblo solo crece si alguien se muda a él. Los que no tienen tierra y los arrieros se van al pueblo más cercano cuando pueden. Además, cada pueblo busca tener en su casco (a menos de 400 m del centro) a una cuarta parte de las familias de su comarca, las que viven a menos de 3,5 km. Mientras le falten, cada familia de la comarca cuya finca más lejana quede a menos de 3 km del pueblo tiene un 4 % de probabilidad al mes de mudarse al casco y seguir trabajando su finca a pie. La casa nueva va en un lote del plano urbano, con manzanas, calles y plaza.</p>
+
+      <h2 id="g-pob-sociedad">La sociedad: escuela, puestos, gobierno, iglesia, bancos y tiendas</h2>
+      <p>Cada persona guarda sus <b>años de escuela</b> (grados aprobados, de 0 a 11), su <b>título</b> (normalista, enfermería; médico y sacerdote solo vienen de afuera), si tiene <b>antecedentes judiciales</b> (estuvo presa alguna vez), qué tan <b>religiosa</b> es (de 0 a 1, parecida a la de sus padres y algo menor con cada año de escuela), su <b>puesto</b> u oficio y si está <b>embarazada</b>. Los colonos llegan con unos 3 años de escuela en promedio. Cada año de escuela de los adultos de una casa sube su trabajo en el campo un 1,5 % (un bachiller rinde 16 % más).</p>
+      <h3>Puestos con sueldo</h3>
+      <p>Los sueldos son fijos todo el año: cada febrero se fijan con el <b>sueldo de referencia</b>, 24 jornales al precio promedio del jornal del año anterior. Se pagan cada semana.</p>
+      <table>
+        <tr><th>Puesto</th><th>Sueldo al mes</th><th>Requisito</th><th>Quién paga</th><th>Cuántos</th></tr>
+        <tr><td>Profesor</td><td>1,8 referencias</td><td>Bachiller y normalista</td><td>Municipio</td><td>Uno por curso</td></tr>
+        <tr><td>Director</td><td>2,5</td><td>Bachiller y normalista</td><td>Municipio</td><td>Uno por sede</td></tr>
+        <tr><td>Médico</td><td>4,0</td><td>De afuera</td><td>Municipio</td><td>Uno por puesto de salud, tres en el hospital</td></tr>
+        <tr><td>Enfermero</td><td>1,4</td><td>Bachiller y enfermería</td><td>Municipio</td><td>Uno por cada 25 enfermos o 150 familias atendidas (de 1 a 6; en el hospital hasta 12)</td></tr>
+        <tr><td>Capitán de policía</td><td>2,5</td><td>De afuera, por 4 años</td><td>Municipio</td><td>Uno en la estación</td></tr>
+        <tr><td>Policía</td><td>1,2</td><td>Bachiller sin antecedentes</td><td>Municipio</td><td>Uno por cada 6 delitos al año en su zona (al menos 1, como mucho 1 por cada 400 habitantes)</td></tr>
+        <tr><td>Alcalde</td><td>3,0</td><td>Elegido</td><td>Municipio</td><td>Uno</td></tr>
+        <tr><td>Funcionario</td><td>1,2</td><td>Bachiller</td><td>Municipio</td><td>Los que apruebe el concejo</td></tr>
+        <tr><td>Cajero</td><td>1,4</td><td>Bachiller</td><td>El banco</td><td>Uno por cada 150 clientes (hasta 12)</td></tr>
+        <tr><td>Cura párroco</td><td>1,2</td><td>De afuera</td><td>La parroquia (lo que falte, la diócesis)</td><td>Uno por parroquia</td></tr>
+      </table>
+      <p>Cada mes se llenan las vacantes, primero las más urgentes (médico, capitán, director, profesor...). Se contrata a alguien del territorio que cumpla el requisito, viva a menos de 8 km y gane más con el sueldo que con su tierra: un adulto gana en su finca el sueldo de referencia por 0,9 más 0,4 por cada hectárea que le toca, hasta tres. Entre los que sirven, el más cercano. Si no hay nadie y el puesto lo permite (profesor, director, cajero; médico, capitán y cura siempre), llega alguien de afuera con su familia (35 % de probabilidad cada mes, 60 % para los que solo vienen de afuera) y busca casa cerca. Quien tiene un puesto deja de trabajar su tierra. El que lleva tres meses sin sueldo renuncia. Cuando faltan profesores o enfermeros, o los que hay vinieron de afuera, algunos bachilleres de 17 a 32 años del territorio empiezan a estudiar: dos años para normalista y año y medio para enfermería (mientras tanto trabajan el 30 % en el campo).</p>
+      <h3>La escuela</h3>
+      <ol>
+        <li><b>Matrícula.</b> Cada febrero, cada familia decide si manda a sus niños de 6 a 17 años sin bachillerato a la sede más cercana, si queda a menos de 3 km. La probabilidad es de 97 %, menos 35 puntos por cada unidad de bienestar por debajo de 0,5, menos 4 puntos por cada año de atraso (edad menos grados menos 7), menos 8 puntos por cada km por encima de 1,5 y menos 15 puntos desde los 16 años. Un niño de 11 años o más que nunca estudió empieza solo con 30 %. Así, casi todos van, salvo los muy pobres, los lejos y los grandes atrasados.</li>
+        <li><b>Cursos.</b> Se cuentan los alumnos de cada grado. Un grado con 12 o más tiene su curso; si no, se junta con el siguiente (multigrado) hasta llegar a 12, y lo que sobre al final se pega al último curso. Un curso de más de 30 se parte en partes iguales. Cada curso pide un profesor y cada sede un director.</li>
+        <li><b>Aulas y sedes.</b> Cada sede empieza con 3 aulas de 30. Si los alumnos no caben, se amplía en 3 aulas (hasta 9). Si ya tiene 9, se abre otra sede cerca y la mitad más pequeña se pasa allá.</li>
+        <li><b>Año escolar.</b> Mientras estudian, los niños trabajan el 30 % en el campo. Al final del año, cada alumno repite con una probabilidad de 3 %, más 20 puntos por el hambre de su casa (de 0 a 1), más 12 puntos por su mala salud y más 45 puntos por la parte del año en que su curso no tuvo profesor. Si pasa, suma un grado. Al aprobar el grado 11 es <b>bachiller</b>: el requisito de todos los puestos de contrato.</li>
+      </ol>
+      <h3>Salud, policía e iglesia</h3>
+      <p>Cada casa queda con el centro de salud más cercano a menos de 3,5 km. Con todo su personal, el hospital baja el riesgo de morir un 40 % y el puesto un 25 %. Sin médico se queda en un 30 % de eso, y los enfermeros que falten le quitan hasta un 20 %. La policía (la más cercana a menos de 3 km) baja el delito hasta un 40 % con todos sus agentes y captura al autor con una probabilidad de 15 %, más 45 puntos por la fracción de agentes que tiene, más 10 si hay capitán. Al que va a la cárcel le quedan antecedentes. Cada pueblo desde caserío grande tiene parroquia. Cada familia le da al mes hasta el 3 % de su ingreso, según su religiosidad. El 30 % de lo que entra se reparte enseguida entre las diez familias más pobres de la parroquia (la pastoral social). Del resto sale el sueldo del cura y un 5 % para el templo, y si sobran más de dos sueldos, la mitad también se reparte.</p>
+      <h3>Gobierno: partidos, elecciones, alcalde y concejo</h3>
+      <p>Hay cinco partidos posibles. Cada uno es una plataforma:</p>
+      <table>
+        <tr><th>Partido</th><th>Impuesto a los ingresos</th><th>Nómina</th><th>Subsidio a los pobres</th><th>Deuda</th></tr>
+        <tr><td>Conservador</td><td>1,5 %</td><td>0,8 de lo normal</td><td>no</td><td>no</td></tr>
+        <tr><td>Liberal</td><td>2,0 %</td><td>normal</td><td>5 % de lo que sobra</td><td>sí</td></tr>
+        <tr><td>Socialista</td><td>3,5 %</td><td>1,3</td><td>30 %</td><td>sí</td></tr>
+        <tr><td>Cristiano</td><td>2,0 %</td><td>normal</td><td>15 %</td><td>no</td></tr>
+        <tr><td>Tecnócrata</td><td>2,5 %</td><td>1,1 (y recauda 15 % mejor)</td><td>5 %</td><td>sí</td></tr>
+      </table>
+      <p>Para cada adulto, cada partido vale lo que espera ganar o perder al año en sueldos anuales de referencia:</p>
+      <ul>
+        <li>menos el impuesto sobre el ingreso de su casa;</li>
+        <li>más el subsidio, si su casa es pobre (bienestar menor de 0,5 o ingreso menor de medio sueldo anual de referencia);</li>
+        <li>la probabilidad de un puesto con una nómina más grande, si es bachiller sin trabajo;</li>
+        <li>la estabilidad de su puesto, si es empleado del municipio;</li>
+        <li>y unos sesgos chicos de valores: la religiosidad (por encima de 0,6) acerca a los cristianos y conservadores y aleja de los socialistas; tener 55 años o más acerca a los conservadores; vivir en el casco, a liberales y tecnócratas; vivir en el campo, a los conservadores; más escuela de lo común, a los tecnócratas; tener tienda, a los liberales. El sexo se guarda pero no pesa.</li>
+      </ul>
+      <p>Un partido existe si al menos el 8 % de los adultos lo prefiere (o el 4 %, si ya existía); siempre hay al menos dos. Cada partido lleva como candidato a su adulto de más prestigio sin antecedentes: escolaridad, riqueza de su casa, edad entre 30 y 65 y tener un puesto. Votan los adultos con una probabilidad de 45 %, más 35 puntos por su escolaridad (bachiller), más 10 si viven en el casco. Cada uno vota por el partido que más le conviene, con algo de azar. Gana la alcaldía el candidato del partido con más votos. El concejo tiene 3 concejales más uno por cada 100 adultos, hasta 21, repartidos por la cifra repartidora (D'Hondt). Los concejales no tienen sueldo y siguen con su trabajo. Hay elecciones cada 4 años, y antes si el alcalde muere, se va o cae preso.</p>
+      <p><b>Presupuesto.</b> Cada febrero el concejo mira lo recaudado el año anterior, las transferencias de la Nación y el 30 % del tesoro, contra la nómina y el mantenimiento:</p>
+      <ul>
+        <li>La Nación manda el 85 % de la nómina de educación, el 70 % de la de salud y 0,2 sueldos de referencia por habitante al año.</li>
+        <li>Los funcionarios que pide la plataforma son uno por cada 150 familias, por su factor de nómina.</li>
+        <li>Si no alcanza, el concejo baja funcionarios hasta uno. Después pide prestado, si la mitad de los concejales son de partidos que aceptan deuda. Si aún falta, deja un solo policía por estación y, al final, cierra la inspección o la cárcel por dos años.</li>
+        <li>Si sobra plata, el subsidio de la plataforma se reparte entre las familias más pobres.</li>
+        <li>Luego se vota la <b>moción de censura</b>: cada concejal de otro partido vota por sacar al alcalde con una probabilidad de 10 %, más 50 puntos si hay 30 % de hogares con hambre, más 30 si las cuentas quedaron en rojo. Con 3/4 del concejo, el alcalde sale y hay elecciones.</li>
+      </ul>
+      <p>El impuesto que de verdad se cobra es la tasa del partido por la eficiencia del recaudo: 50 % sin funcionarios, completa con uno por cada 150 familias. Antes de gastar en caminos, el municipio guarda tres meses de su parte de la nómina.</p>
+      <h3>Bancos: accionistas y cajeros</h3>
+      <p>Un banco nace con un dueño (una familia rica) o con capital de afuera; la caja es de la Nación. Cada febrero, las familias prestamistas a menos de 6 km compran las acciones que tiene la gente de afuera, a su valor en libros, con hasta un cuarto de su plata. Si el banco está corto de capital y le piden más crédito del que da, emite acciones nuevas que compran ellas (esa plata entra a sus reservas). Los dividendos se reparten entre todos los accionistas; lo de afuera sale del territorio.</p>
+      <h3>Tiendas</h3>
+      <p>Ser tendero es un oficio. La sal, las telas, las herramientas, los remedios, la semilla mejorada y el fertilizante se compran en las tiendas de la zona de mercado de cada casa: al precio de afuera más el margen de la zona más el flete hasta el mercado. Sin tienda en la zona hay que ir a la puerta: margen de 35 % y el flete hasta allá.</p>
+      <ul>
+        <li><b>Margen.</b> Cada tienda atiende al mes ventas por 10 sueldos de referencia, y 60 % más por cada ayudante, hasta dos (hijos o parientes solteros de 12 a 30 años de la casa, que dejan el campo). Cada mes el margen se mueve un 25 % de la diferencia entre lo que la zona compró y lo que sus tiendas alcanzan a atender, entre 8 % y 60 %: sube cuando faltan tiendas y baja cuando sobran.</li>
+        <li><b>Reparto.</b> Cada tienda se lleva su parte del margen según su tamaño y paga el flete desde la puerta.</li>
+        <li><b>Abrir.</b> Se abre una tienda más cuando lo que ganaría (el margen por las ventas de la zona, repartido entre una tienda más) pasa de 1,2 sueldos de referencia y de lo que gana el candidato en su tierra. Abre el adulto de una familia con plata para el primer surtido, de preferencia en el casco o hijo de tenderos (así los hijos abren las suyas).</li>
+        <li><b>Cerrar.</b> Cierra la tienda que deja menos de 0,3 sueldos de referencia seis meses seguidos.</li>
+      </ul>
+      <h3>La casa como propiedad</h3>
+      <p>Cada casa queda registrada a nombre de su familia. Los lotes nuevos se buscan pegados a la casa: cada celda de distancia les resta 4 veces más que antes, así que la finca crece alrededor de la casa. Cuando una familia se queda sin gente (se juntó con otra o los viejos se fueron con un hijo), la casa queda vacía a nombre del heredero y una familia nueva de cerca se la compra por seis sueldos de referencia.</p>
 
       <h2 id="g-pob-municipio">El municipio</h2>
       <p>El municipio nace cuando el territorio llega a <b>800 habitantes</b> y tiene al menos un asentamiento; su cabecera es el asentamiento más grande, sea del tamaño que sea. Desde entonces cobra impuestos y predial, y con su tesoro:</p>
@@ -7872,7 +7945,7 @@ function minimapaFP(x, y, yaw, Rfijo) {
     const rI = 9, dentro = o => Math.abs(o.x - x) <= 1.05 * R && Math.abs(o.y - y) <= 1.05 * R;
     for (const o of P3.obras || []) if (dentro(o)) { const [px, py] = aPx(o.x, o.y); iconoMapa(g, o.tipo, px, py, o.tipo.startsWith("puerto") ? rI * 1.2 : rI, o.chico); }
     const vistos = {};
-    for (const s_ of [...(P3.servicios || []), ...(P3.bancos || []).map(b => ({ ...b, tipo: "banco" }))]) {
+    for (const s_ of [...(P3.servicios || []), ...(P3.bancos || []).map(b => ({ ...b, tipo: "banco" })), ...(P3.tiendas || []).map(t => ({ ...t, tipo: "tienda" }))]) {
       if (!dentro(s_)) continue;
       let [px, py] = aPx(s_.x, s_.y); const k = Math.round(px / 10) + "," + Math.round(py / 10), n = vistos[k] = (vistos[k] || 0) + 1;
       if (n > 1) px += (n - 1) * rI * 1.7;
@@ -7955,9 +8028,11 @@ function clic3D(ev) {
   for (const o of P3.obras || []) if (o.ref) prueba(o.x, o.y, o.tipo === "muelle" ? 0.06 : String(o.tipo).startsWith("puerto") ? 0.08 : 0.03, "obra", o.ref);
   for (const b of P3.bancos || []) if (b.id != null) prueba(b.x, b.y, 0.014, "banco", b.id);
   for (const e of P3.edificios || []) {
-    if (e.tipo === "iglesia" || e.tipo === "capilla") { const pu = (P3.pueblos || []).find(p => p.id === e.asent); if (pu) prueba(e.x, e.y, 0.018, "pueblo", pu.id); }
+    if (e.tipo === "iglesia" || e.tipo === "capilla") prueba(e.x, e.y, 0.018, "iglesia", e.asent);
+    else if (e.sid != null) prueba(e.x, e.y, 0.016, "servicio", `sid:${e.sid}`);
     else prueba(e.x, e.y, 0.016, "servicio", `${e.tipo}:${e.asent}`);
   }
+  for (const t of P3.tiendas || []) prueba(t.x, t.y, 0.009, "tienda", t.id);
   for (const c of P3.casas || []) prueba(c[0], c[1], 0.011, "hogar", c[3]);
   cand.sort((a, b) => a.s - b.s);
   if (cand.length) pedirFicha3D(cand[0].tipo, cand[0].id);

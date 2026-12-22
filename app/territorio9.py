@@ -84,7 +84,7 @@ class Fase9:
             vivos = [p for p in h.miembros if self.p_vivo[p]]
             out.append({
                 "id": h.id, "familia": h.apellido, "pueblo": nom.get(de.get(h.id, -1), "disperso"),
-                "personas": len(vivos), "medio": NOMBRE_MEDIO[medio_de(h, ha)],
+                "personas": len(vivos), "medio": NOMBRE_MEDIO[medio_de(h, ha, self)],
                 "dinero": round(float(h.dinero), 1), "ahorro": round(float(getattr(h, "ahorro", 0.0)), 1),
                 "deuda": round(float(getattr(h, "deuda", 0.0)), 1),
                 "riqueza": round(float(h.dinero) + float(getattr(h, "ahorro", 0.0)) - float(getattr(h, "deuda", 0.0))
@@ -118,7 +118,7 @@ class Fase9:
             tag = f"h{h.id}"
             deudores = [{"id": o.id, "nombre": f"Familia {o.apellido}", "deuda": round(o.deuda, 1)}
                         for o in self.hogares.values() if o.vivo and getattr(o, "acreedor", None) == tag and o.deuda > 0.5]
-        return {"medio": NOMBRE_MEDIO[medio_de(h, ha)], "ahorro": round(float(getattr(h, "ahorro", 0.0)), 1),
+        return {"medio": NOMBRE_MEDIO[medio_de(h, ha, self)], "ahorro": round(float(getattr(h, "ahorro", 0.0)), 1),
                 "banco": self._banco_nombre(getattr(h, "banco", None)),
                 "deuda": round(float(getattr(h, "deuda", 0.0)), 1),
                 "acreedor": self._acreedor_txt(getattr(h, "acreedor", None)) if getattr(h, "deuda", 0.0) > 0.5 else None,

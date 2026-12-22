@@ -500,13 +500,16 @@ class Fase8:
                 h.ahorro *= 1 + tag_d
         # sueldos de la sucursal: a una familia del pueblo
         costo = COSTO_FIJO_MES + COSTO_OPER / 12 * (L + D)
-        self._sacar(b, costo)
+        if getattr(self, "sociedad_v", 0) >= 1:          # los sueldos de los cajeros ya salen aparte (fase 10)
+            self._sacar(b, max(0.0, costo - self._sueldos_banco(b)))
+        else:
+            self._sacar(b, costo)
         emp = self.hogares.get(b.get("empleado"))
         if emp is None or not emp.vivo:
             cerca = [h for h in self.hogares.values() if h.vivo and h.casa >= 0 and self._dist_km(h, b["i"], b["j"]) < 1.5]
             emp = min(cerca, key=lambda h: h.dinero) if cerca else None
             b["empleado"] = emp.id if emp else None
-        if emp is not None:
+        if emp is not None and getattr(self, "sociedad_v", 0) < 1:   # con la fase 10 los cajeros cobran su sueldo aparte
             emp.dinero += costo
             emp.ingreso_sem += costo
         # liquidez: reservas al encaje más un 5 %; lo que sobra paga la deuda de afuera y después se coloca afuera
@@ -570,10 +573,13 @@ class Fase8:
             if b["tipo"] == "privado" and K > 1.5 * b.get("K_ini", CAPITAL_MIN):
                 div = K - 1.5 * b["K_ini"]
                 self._sacar(b, div)
-                d_ = self.hogares.get(b.get("dueno"))
-                if d_ is not None and d_.vivo:
-                    d_.dinero += div
-                    d_.ingreso_sem += div
+                if getattr(self, "sociedad_v", 0) >= 1:
+                    self._dividendo(b, div)                 # entre todos los accionistas (fase 10)
+                else:
+                    d_ = self.hogares.get(b.get("dueno"))
+                    if d_ is not None and d_.vivo:
+                        d_.dinero += div
+                        d_.ingreso_sem += div
                 b["K_prev"] = self._capital(b)
         if K < 0:
             if b["tipo"] == "estado":
@@ -774,7 +780,7 @@ class Fase8:
             cuenta = {k: 0 for k, _ in MEDIOS}
             for h in self.hogares.values():
                 if h.vivo:
-                    cuenta[medio_de(h, sum(self.lotes[l].ha for l in h.lotes if l in self.lotes))] += 1
+                    cuenta[medio_de(h, sum(self.lotes[l].ha for l in h.lotes if l in self.lotes), self)] += 1
             for k, v in cuenta.items():
                 put(k, v)
         if self.semana % 4 != 0 and hasattr(self, "_f8"):

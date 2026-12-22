@@ -92,7 +92,7 @@ def _dist_segs(px, py, segs):
 
 
 # de qué vive cada hogar (la misma clasificación para la foto de hoy y para la serie en el tiempo)
-MEDIOS = [("medio_mineria", "Minería"), ("medio_pesca", "Pesca"), ("medio_boga", "Boga (carga por el agua)"),
+MEDIOS = [("medio_empleo", "Empleo con sueldo"), ("medio_comercio", "Comercio"), ("medio_mineria", "Minería"), ("medio_pesca", "Pesca"), ("medio_boga", "Boga (carga por el agua)"),
           ("medio_ganado", "Ganado"), ("medio_finca_arrieria", "Finca y arriería"), ("medio_finca", "Finca"),
           ("medio_arrieria", "Arriería"), ("medio_jornal", "Jornal"), ("medio_sin", "Sin tierra ni trabajo")]
 
@@ -100,8 +100,15 @@ MEDIOS = [("medio_mineria", "Minería"), ("medio_pesca", "Pesca"), ("medio_boga"
 NOMBRE_MEDIO = dict(MEDIOS)
 
 
-def medio_de(h, ha):
-    """Clave del medio principal de vida del hogar 'h' que tiene 'ha' hectáreas."""
+def medio_de(h, ha, P=None):
+    """Clave del medio principal de vida del hogar 'h' que tiene 'ha' hectáreas ('P': la partida, para saber si alguien
+    de la casa tiene un puesto con sueldo o una tienda)."""
+    if P is not None and getattr(P, "sociedad_v", 0) >= 1:
+        vivos = [p for p in h.miembros if P.p_vivo[p]]
+        if any(P.p_cargo[p] >= 0 for p in vivos):
+            return "medio_empleo"
+        if any(P.p_oficio[p] == "tendero" for p in vivos):
+            return "medio_comercio"
     if getattr(h, "minero", None) is not None:
         return "medio_mineria"
     if getattr(h, "pescador", False):
@@ -469,7 +476,7 @@ class Fase4:
         for h in hs:
             ha = sum(self.lotes[l].ha for l in h.lotes if l in self.lotes)
             fincas.append(round(ha, 2))
-            m = NOMBRE_MEDIO[medio_de(h, ha)]
+            m = NOMBRE_MEDIO[medio_de(h, ha, self)]
             medios[m] = medios.get(m, 0) + 1
         pobs = []
         for a in self.asentamientos:

@@ -184,3 +184,7 @@
 .ter-fam-tabla th:first-child, .ter-fam-tabla td:first-child { position: sticky; left: 0; background: #fafbf9; z-index: 1; }
 .ter-fam-tabla th:first-child { z-index: 2; background: #eef1ee; }
 .ter-fam-tabla tbody tr { cursor: pointer; } .ter-fam-tabla tbody tr:hover td { background: #eef4f8; } .ter-fam-tabla tr.sel td { background: #fbe3df; }
+.ter-fam-tabla.grande { max-height: calc(100vh - 220px); }
+.ter-fam-tabla.grande table { font-size: 13px; width: 100%; }
+.ter-ficha .cursos td { font-size: 12.5px; }
+.ter-ficha .partido { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }

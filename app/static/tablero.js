@@ -11,7 +11,7 @@
   const CAT = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#0ca30c", "#6250d6", "#e34948"];
   const UNO = "#8b5a2b";
   // de qué viven los hogares: las mismas categorías y colores hoy y en el tiempo
-  const MEDIOS = [["medio_finca", "Finca", "#1baf7a"], ["medio_finca_arrieria", "Finca y arriería", "#0ca30c"], ["medio_ganado", "Ganado", "#eda100"],
+  const MEDIOS = [["medio_empleo", "Empleo con sueldo", "#2b3a8f"], ["medio_comercio", "Comercio", "#c76b12"], ["medio_finca", "Finca", "#1baf7a"], ["medio_finca_arrieria", "Finca y arriería", "#0ca30c"], ["medio_ganado", "Ganado", "#eda100"],
                   ["medio_jornal", "Jornal", "#e87ba4"], ["medio_arrieria", "Arriería", "#eb6834"], ["medio_mineria", "Minería", "#6250d6"],
                   ["medio_pesca", "Pesca", "#2a78d6"], ["medio_boga", "Boga (carga por el agua)", "#57b6e6"], ["medio_sin", "Sin tierra ni trabajo", "#8a8f8c"]];
   const CAUSAS = [["muertes_hambre", "Hambre"], ["muertes_infantil", "Infantil"], ["muertes_enfermedad", "Enfermedad"], ["muertes_fiebres", "Fiebres"],
@@ -118,6 +118,10 @@
       ["salidas", "Salidas al mundo hoy: carga (t/año)", 4],
       ["oficios", "De qué viven los hogares, en el tiempo" + (terr ? "" : " · todo el territorio"), 8],
       ["prestamistas", "Hogares que también prestan plata" + (terr ? "" : " · todo el territorio"), 4],
+      ["educacion", "Escuela: cobertura y repitencia" + (terr ? "" : " · todo el territorio"), 6],
+      ["empleo", "Empleo con sueldo y comercio" + (terr ? "" : " · todo el territorio"), 6],
+      ["elecciones", "Elecciones: votos por partido" + (terr ? "" : " · todo el territorio"), 6],
+      ["escolaridad", "Bachilleres y años de escuela" + (terr ? "" : " · todo el territorio"), 6],
       ["fletes", "Transporte: flete y carga" + (terr ? "" : " · todo el territorio"), 12],
       ["eventos", "Desastres: cuándo, qué y cuánto costaron" + (terr ? "" : " · todo el territorio"), 12]];
     c.innerHTML = `<div class="tb-rejilla">${paneles.map(([id, t, w]) => id === "kpi"
@@ -187,8 +191,18 @@
     else vacio(cv("bancos"), "No hay bancos abiertos");
     const sl = F.salidas || [];
     barrasH(cv("salidas"), sl.map(x => ({ nombre: x.nombre, valor: x.carga_t })), "t/año");
-    if (serie("medio_finca").v.length) apiladas(cv("oficios"), MEDIOS.map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "hogares" })), ley("oficios"));
+    if ((TB.D.valores.medio_finca || []).length) apiladas(cv("oficios"), MEDIOS.map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "hogares" })), ley("oficios"));
     lineas(cv("prestamistas"), [{ nombre: "Hogares prestamistas", ...serie("prestamistas"), color: CAT[6], u: "hogares" }], { ley: ley("prestamistas") });
+    if ((TB.D.valores.matricula || []).length) {
+      lineas(cv("educacion"), [{ nombre: "Cobertura (%)", ...serie("cobertura_escolar"), color: CAT[0], u: "%" }, { nombre: "Repitencia (%)", ...serie("repitencia"), color: CAT[7], u: "%" },
+                               { nombre: "Alumnos por profesor", ...serie("alumnos_por_profesor"), color: CAT[3], u: "alumnos" }], { ley: ley("educacion") });
+      lineas(cv("empleo"), [["profesores", "Profesores y directores", CAT[0]], ["medicos", "Médicos", CAT[7]], ["enfermeros", "Enfermeros", CAT[4]], ["policias", "Policías", "#3e5a73"],
+                            ["funcionarios", "Funcionarios", CAT[6]], ["cajeros", "Cajeros", CAT[2]], ["tenderos", "Tenderos y ayudantes", "#c76b12"]]
+        .map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "personas" })), { ley: ley("empleo") });
+      const PART = [["conservador", "Conservador", "#2a5bd7"], ["liberal", "Liberal", "#d93a2b"], ["socialista", "Socialista", "#b0186d"], ["cristiano", "Cristiano", "#7b4fc4"], ["tecnocrata", "Tecnócrata", "#13866f"]];
+      lineas(cv("elecciones"), PART.map(([k, n, col]) => ({ nombre: n, ...serie("votos_" + k), color: col, u: "%" })).concat([{ nombre: "Participación", ...serie("participacion"), color: "#8a8f8c", u: "%" }]), { ley: ley("elecciones") });
+      lineas(cv("escolaridad"), [{ nombre: "Bachilleres", ...serie("bachilleres"), color: CAT[0], u: "personas" }], { ley: ley("escolaridad") });
+    }
     lineas(cv("fletes"), [{ nombre: "Factor del flete (× referencia)", ...serie("factor_flete"), color: CAT[1], u: "×" },
                           { nombre: "Factor del flete por el agua", ...serie("factor_flete_agua"), color: CAT[2], u: "×" },
                           { nombre: "Costo medio a la puerta ($/kg × 100)", t: serie("costo_puerta_medio").t, v: serie("costo_puerta_medio").v.map(v => 100 * v), color: CAT[0], u: "¢/kg" }], { ley: ley("fletes") });
