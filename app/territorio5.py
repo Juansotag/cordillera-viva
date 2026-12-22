@@ -84,8 +84,9 @@ class Fase5:
              "pend": round(subida / max(largo * 1000, 1.0), 4), "aristas": aristas, "trafico": 0.0, "bajo": 0, "cortado": -1,
              "estado": estado, "via": VIA_DE_NIVEL[max(1, min(4, int(nivel)))]}
         if ruta:
-            t["ruta"] = (self._puentes_en_agua(ruta, float(t["via"].get("ancho_m", 6.0)), self._puntas_unidas(t["xy"]))
-                         if ruta.get("perfil") else ruta)
+            t["ruta"] = ruta
+            if ruta.get("perfil"):
+                self._arreglar_agua(t)
         return t
 
     def _aristas_de(self, xy):
@@ -1101,6 +1102,241 @@ class Fase5:
             self._puentes_en_agua(r, ancho_m)
         return r
 
+    def _limpiar_puentes_secos(self, r, ancho_m=6.0):
+        """Puentes sin agua que se vea debajo (sobre un hilo de agua, o de reglas anteriores): en un sendero o camino de
+        herradura (menos de 3 m) se quitan y la rasante vuelve al terreno en todo el camino (un camino de mula no lleva
+        viaductos); en una vía mayor, si salva un valle (tablero a más de 12 m del suelo) queda como viaducto, y si no
+        se quita y la rasante vuelve al terreno en el vano y sus accesos. Cambia r en su lugar; devuelve si cambió."""
+        pf = r.get("perfil") or {}
+        xy, d, z = r.get("xy_km"), pf.get("d_km"), pf.get("z")
+        if not xy or not d or not z or len(xy) != len(d):
+            return False
+        dov, _ = self._orilla_vis()
+        P = np.asarray(xy, float) * 1000.0
+        d = np.asarray(d, float)
+        z = np.asarray(z, float)
+        zt = np.asarray(pf.get("z_terreno") or z, float)
+        ii = np.clip((P[:, 1] / self.dx).astype(int), 0, self.ny - 1)
+        jj = np.clip((P[:, 0] / self.dx).astype(int), 0, self.nx - 1)
+        dv = dov[ii, jj]
+        cambio = False
+        nuevas = []
+        trocha = ancho_m < 3.0
+        for e in r.get("estructuras", []):
+            if e.get("tipo") != "puente":
+                nuevas.append(e)
+                continue
+            s_ = (d >= e["d0_km"] - 1e-6) & (d <= e["d1_km"] + 1e-6)
+            mojado = bool(s_.any() and (dv[s_] < 1.0).any())
+            if mojado:
+                nuevas.append(e)
+                continue
+            cambio = True
+            alto = float((z[s_] - zt[s_]).max()) if s_.any() else 0.0
+            if not trocha and alto > 12.0:
+                nuevas.append(dict(e, tipo="viaducto"))
+                continue
+            if not trocha:                                       # el vano y sus accesos vuelven al terreno
+                k0, k1 = int(np.argmax(s_)), len(s_) - 1 - int(np.argmax(s_[::-1]))
+                lo = max(0, int(np.searchsorted(d, d[k0] - 0.08)))
+                hi = min(len(d) - 1, int(np.searchsorted(d, d[k1] + 0.08)))
+                z[lo:hi + 1] = np.minimum(z[lo:hi + 1], np.maximum(zt[lo:hi + 1], z[lo:hi + 1] - np.maximum(0, z[lo:hi + 1] - zt[lo:hi + 1])))
+        if not cambio:
+            return False
+        r["estructuras"] = nuevas
+        if trocha:
+            z = zt.copy()
+            r["estructuras"] = [e for e in nuevas if e.get("tipo") == "puente"]
+        r["puentes_km"] = [[e["d0_km"], e["d1_km"]] for e in r["estructuras"] if e.get("tipo") == "puente"]
+        r["puentes"] = len(r["puentes_km"])
+        pf["z"] = np.round(z, 2).tolist()
+        r["perfil"] = pf
+        return True
+
+    def _sacar_del_cauce(self, r, ancho_m=6.0):
+        """Un camino que corre a lo largo del río por dentro del agua que se ve (un río ancho se guarda en una celda,
+        pero se dibuja con su ancho real) se corre a la orilla: el tramo mojado pasa a la orilla por donde entra el
+        camino; si sale por la otra orilla, cruza por lo más angosto (después el puente lo pone _puentes_en_agua). Un
+        cruce normal (no más largo que 1,6 veces el ancho del agua más 30 m) no se toca. La rasante del tramo nuevo
+        sigue el terreno; las obras de antes y de después se conservan. Cambia r en su lugar; devuelve si cambió."""
+        from scipy.ndimage import distance_transform_edt, label
+        pf = r.get("perfil") or {}
+        xy, d, z = r.get("xy_km"), pf.get("d_km"), pf.get("z")
+        if not xy or not d or not z or len(xy) != len(d) or len(d) < 4:
+            return False
+        dov, Wn = self._orilla_vis()
+        P = np.asarray(xy, float) * 1000.0
+        d = np.asarray(d, float)
+        z = np.asarray(z, float)
+        zt = np.asarray(pf.get("z_terreno") or z, float)
+        n = len(P)
+        ii = np.clip((P[:, 1] / self.dx).astype(int), 0, self.ny - 1)
+        jj = np.clip((P[:, 0] / self.dx).astype(int), 0, self.nx - 1)
+        w = dov[ii, jj] < 0.5
+        tramos = []
+        q = 0
+        while q < n:
+            if not w[q]:
+                q += 1
+                continue
+            q1 = q
+            while q1 + 1 < n and w[q1 + 1]:
+                q1 += 1
+            a, b = q - 1, q1 + 1
+            q = q1 + 1
+            if a < 0:
+                continue                                  # empieza en el agua: no hay orilla de entrada
+            fin = b >= n                                  # termina en el agua (empalma allí con otro camino)
+            b = min(b, n - 1)
+            Lr = (d[b] - d[a]) * 1000.0
+            Wm = float(min(Wn[ii[a + 1:b + 1], jj[a + 1:b + 1]].max(), 125.0))
+            if Lr > 1.6 * Wm + 30.0 and Lr > 45.0:
+                tramos.append((a, b, fin))
+        if not tramos:
+            return False
+        thr = ancho_m / 2 + 3.0
+
+        def suave(Q):
+            if len(Q) < 5:
+                return Q
+            for _ in range(3):
+                Q = np.vstack([Q[0], (Q[:-2] + 2 * Q[1:-1] + Q[2:]) / 4, Q[-1]])
+            return Q
+        piezas = []                                       # (xy [m], d [km] nuevas, z, zt)
+        deltas = []                                       # corrimiento de cada tramo [km]
+        ini, corr = 0, 0.0
+        for a, b, fin in tramos:
+            piezas.append((P[ini:a + 1], d[ini:a + 1] + corr, z[ini:a + 1], zt[ini:a + 1]))
+            R = P[a:b + 1] if not fin else np.vstack([P[a:b + 1], P[b:b + 1]])
+            pad = 250.0
+            i0 = max(0, int((R[:, 1].min() - pad) // self.dx)); i1 = min(self.ny, int((R[:, 1].max() + pad) // self.dx) + 1)
+            j0 = max(0, int((R[:, 0].min() - pad) // self.dx)); j1 = min(self.nx, int((R[:, 0].max() + pad) // self.dx) + 1)
+            lab, nl = label(dov[i0:i1, j0:j1] >= thr)
+            if nl:                                        # las islas chicas del río no son orilla
+                tam = np.bincount(lab.ravel())
+                chicas = np.nonzero(tam < 40)[0]
+                chicas = chicas[chicas > 0]
+                if len(chicas):
+                    lab[np.isin(lab, chicas)] = 0
+                nl = int((np.bincount(lab.ravel())[1:] > 0).sum())
+            nuevo = R[1:-1]
+            if nl:
+                cerca = None
+
+                def celda(pt):
+                    return (min(max(int(pt[1] // self.dx) - i0, 0), lab.shape[0] - 1),
+                            min(max(int(pt[0] // self.dx) - j0, 0), lab.shape[1] - 1))
+
+                def comp_de(pt):
+                    nonlocal cerca
+                    ci, cj = celda(pt)
+                    if lab[ci, cj]:
+                        return lab[ci, cj]
+                    if cerca is None:
+                        cerca = distance_transform_edt(lab == 0, return_indices=True)[1]
+                    return lab[cerca[0][ci, cj], cerca[1][ci, cj]]
+
+                def proyectar(L):
+                    pi_, pj_ = distance_transform_edt(lab != L, return_indices=True)[1]
+                    ci = np.clip((R[1:-1, 1] // self.dx).astype(int) - i0, 0, lab.shape[0] - 1)
+                    cj = np.clip((R[1:-1, 0] // self.dx).astype(int) - j0, 0, lab.shape[1] - 1)
+                    return np.column_stack([(pj_[ci, cj] + j0 + 0.5) * self.dx, (pi_[ci, cj] + i0 + 0.5) * self.dx])
+                la, lb = comp_de(P[a]), (comp_de(P[a]) if fin else comp_de(P[b]))
+                A_ = proyectar(la)
+                if fin:                                   # la punta va a la orilla de entrada (luego se reempalma)
+                    nuevo = suave(np.vstack([P[a], A_]))[1:]
+                elif la == lb:
+                    nuevo = suave(np.vstack([P[a], A_, P[b]]))[1:-1]
+                else:
+                    B_ = proyectar(lb)
+                    k = int(np.argmin(np.hypot(*(A_ - B_).T)))
+                    nuevo = np.vstack([suave(np.vstack([P[a], A_[:k + 1]]))[1:], suave(np.vstack([B_[k:], P[b]]))[:-1]])
+            Q = np.vstack([P[a], nuevo] + ([] if fin else [P[b]]))
+            keep = [0]                                    # cada 8 m o más (sin puntos repetidos)
+            for k in range(1, len(Q)):
+                if math.hypot(*(Q[k] - Q[keep[-1]])) >= 8.0 or k == len(Q) - 1:
+                    keep.append(k)
+            Q = Q[keep]
+            dens = [Q[0]]                                 # y ningún tramo de más de 10 m (el cruce lleva puntos)
+            for k in range(1, len(Q)):
+                L_ = math.hypot(*(Q[k] - Q[k - 1]))
+                m_ = int(L_ // 10.0)
+                for s_ in range(1, m_ + 1):
+                    if s_ / (m_ + 1) < 1:
+                        dens.append(Q[k - 1] + (Q[k] - Q[k - 1]) * s_ / (m_ + 1))
+                dens.append(Q[k])
+            Q = np.asarray(dens)
+            dd = np.r_[0.0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))] / 1000.0
+            zq = np.asarray(self.z, float)[np.clip((Q[:, 1] / self.dx).astype(int), 0, self.ny - 1),
+                                           np.clip((Q[:, 0] / self.dx).astype(int), 0, self.nx - 1)]
+            if fin:
+                piezas.append((Q[1:], d[a] + corr + dd[1:], zq[1:], zq[1:]))
+                ini = n
+                deltas.append(0.0)
+                break
+            piezas.append((Q[1:-1], d[a] + corr + dd[1:-1], zq[1:-1], zq[1:-1]))
+            delta = float(dd[-1]) - float(d[b] - d[a])
+            deltas.append(delta)
+            corr += delta
+            ini = b
+        if ini < n:
+            piezas.append((P[ini:], d[ini:] + corr, z[ini:], zt[ini:]))
+
+        def ajustar(x0, x1):
+            c = 0.0
+            for (a, b, fin), dl in zip(tramos, deltas):
+                if fin and x1 > d[a] + 1e-6:
+                    return None
+                if x1 > d[a] + 1e-6 and x0 < d[b] - 1e-6:
+                    return None                           # la obra caía en el tramo movido
+                if x0 >= d[b] - 1e-6:
+                    c += dl
+            return round(x0 + c, 4), round(x1 + c, 4)
+        estr = []
+        for e in r.get("estructuras", []):
+            m = ajustar(e["d0_km"], e["d1_km"])
+            if m:
+                estr.append(dict(e, d0_km=m[0], d1_km=m[1]))
+        r["estructuras"] = estr
+        r["puentes_km"] = [list(m) for m in (ajustar(x[0], x[1]) for x in r.get("puentes_km", [])) if m]
+        r["alcantarillas_km"] = [list(m) + list(x[2:]) for x in r.get("alcantarillas_km", []) for m in [ajustar(x[0], x[1])] if m]
+        r["puentes"] = len(r["puentes_km"])
+        nP = np.concatenate([p_[0] for p_ in piezas])
+        nd = np.concatenate([p_[1] for p_ in piezas])
+        z_ = np.concatenate([p_[2] for p_ in piezas])
+        zt_ = np.concatenate([p_[3] for p_ in piezas])
+        r["xy_km"] = np.round(nP / 1000.0, 4).tolist()
+        pf["d_km"] = np.round(nd, 4).tolist()
+        pf["z"] = np.round(z_, 2).tolist()
+        pf["z_terreno"] = np.round(zt_, 2).tolist()
+        r["perfil"] = pf
+        r["largo_km"] = round(float(nd[-1]), 4)
+        dz = np.diff(z_)
+        r["subida_m"] = round(float(dz[dz > 0].sum()), 2)
+        r["bajada_m"] = round(float(-dz[dz < 0].sum()), 2)
+        return True
+
+    def _arreglar_agua(self, t, k=None):
+        """Todo lo del agua para el camino t (dict de trazados): puentes secos fuera, fuera del cauce, puentes donde
+        cruza. Si su eje cambió, se rehacen su eje, sus aristas y su largo. Devuelve si el eje cambió."""
+        r = t.get("ruta")
+        if not r or not (r.get("perfil") or {}).get("z"):
+            return False
+        ancho = float((t.get("via") or {}).get("ancho_m", 6.0))
+        self._limpiar_puentes_secos(r, ancho)
+        movio = self._sacar_del_cauce(r, ancho)
+        if movio:
+            self._limpiar_puentes_secos(r, ancho)
+        self._puentes_en_agua(r, ancho, self._puntas_unidas(t["xy"], k) if t.get("xy") else (False, False))
+        if movio:
+            xy = r["xy_km"]
+            paso_ = max(1, len(xy) // 400)
+            t["xy"] = [list(p_) for p_ in xy[::paso_]] + ([list(xy[-1])] if (len(xy) - 1) % paso_ else [])
+            t["aristas"], largo, subida = self._aristas_de(t["xy"])
+            t["largo_km"] = round(largo, 3)
+            t["pend"] = round(subida / max(largo * 1000, 1.0), 4)
+        return movio
+
     def _quitar_puentes_auto(self, r):
         """Quita los puentes que puso _puentes_en_agua (no los del trazador); el perfil queda como estaba."""
         auto = [(e["d0_km"], e["d1_km"]) for e in r.get("estructuras", []) if e.get("auto")]
@@ -1189,8 +1425,8 @@ class Fase5:
         se pasa por encima sin obra) sin puente, viaducto ni túnel del trazador, le pone un puente:
         de la última celda seca antes del agua a la primera después, con el tablero recto entre las dos orillas y al
         menos el gálibo sobre el lecho, según la vía: un sendero o un camino de herradura (menos de 3 m de ancho) pasa
-        bajito, a 2 m o más (y 5 cm por metro de ancho del agua); un camino rural, a 3 m o más (y 6 cm por metro); una
-        carretera, a 3,5 m o más (y 8 cm por metro). Un lago cuenta como agua de 40 m de ancho. Si el
+        bajito, a 1,8 m o más (y 2 cm por metro de ancho del agua); un camino rural, a 2,5 m o más (y 3 cm por metro);
+        una carretera, a 3,5 m o más (y 5 cm por metro). Un lago cuenta como agua de 40 m de ancho. Si el
         tablero queda más alto que la orilla, los accesos suben en terraplén con a lo sumo 10 % de pendiente. Un tramo
         mojado en la punta misma del eje (un muelle, la puerta en el agua) no lleva puente. Cambia r en su lugar."""
         xy, pf = r.get("xy_km"), r.get("perfil") or {}
@@ -1256,17 +1492,17 @@ class Fase5:
             sel = slice(a + 1, b) if b > a + 1 else slice(a, b + 1)
             W = float(max(Wn[ip[sel], jp[sel]].max(), Wn[im[a:max(b, a + 1)], jm[a:max(b, a + 1)]].max(), ANCHO_VIS))
             Wc = min(W, 125.0)
-            gal = (max(2.0, 1.5 + 0.05 * Wc) if ancho_m < 3.0 else max(3.0, 2.0 + 0.06 * Wc) if ancho_m < 7.0
-                   else max(3.5, 3.0 + 0.08 * Wc))
+            gal = (max(1.8, 1.2 + 0.02 * Wc) if ancho_m < 3.0 else max(2.5, 1.5 + 0.03 * Wc) if ancho_m < 7.0
+                   else max(3.5, 2.5 + 0.05 * Wc))
             tope = float(zt[sel].min()) + gal
             L = max(d1 - d0, 1e-6)
             lin = z[a] + (z[b] - z[a]) * (d[a:b + 1] - d0) / L
             tab = np.maximum(np.maximum(lin, tope), z[a:b + 1])    # (sobre el puente alargado, su tablero se queda)
             z[a:b + 1] = tab
-            for k, dirn in ((a, -1), (b, 1)):                     # accesos en terraplén: a lo sumo 10 %
+            for k, dirn in ((a, -1), (b, 1)):                     # accesos en terraplén: a lo sumo 12 %
                 k2 = k + dirn
                 while 0 <= k2 < n:
-                    sube = z[k] - 0.10 * abs(d[k2] - d[k]) * 1000.0
+                    sube = z[k] - 0.12 * abs(d[k2] - d[k]) * 1000.0
                     if z[k2] >= sube:
                         break
                     z[k2] = sube

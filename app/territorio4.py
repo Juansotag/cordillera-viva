@@ -186,6 +186,10 @@ class Fase4:
             return
         d, (ii, jj) = distance_transform_edt(~self.agua, return_indices=True)
         self.dist_orilla = np.maximum(d * self.dx - semi[ii, jj], -1.0).astype(np.float32)
+        # y nunca más que la distancia al agua que se ve (un río ancho junto a un hilo de agua: el hilo, más cerca,
+        # ocultaba que la orilla del río ancho estaba encima)
+        self.dist_orilla = np.minimum(self.dist_orilla, np.maximum(self._orilla_vis()[0], -1.0)).astype(np.float32)
+        self.orilla_vis_v = 2
 
     def _migrar_borde(self):
         """Partidas de antes: la puerta que quedó en el borde mismo se corre adentro, a tierra firme (con su nombre); los
@@ -313,6 +317,11 @@ class Fase4:
             self.canal_mask = np.zeros((self.ny, self.nx), bool)
             self.canal_prot = np.zeros((self.ny, self.nx), bool)
             self.canal_abajo = np.zeros((self.ny, self.nx), bool)
+        if getattr(self, "dist_orilla", None) is not None and getattr(self, "orilla_vis_v", 0) < 2:
+            # la orilla del agua que se ve (con su ancho real) también cuenta: las casas y lotes que quedaban dentro de un
+            # río ancho se corren con el orden mensual de las casas y el plano del pueblo
+            self.dist_orilla = np.minimum(self.dist_orilla, np.maximum(self._orilla_vis()[0], -1.0)).astype(np.float32)
+            self.orilla_vis_v = 2
         if getattr(self, "borde_v", 0) < 1:              # la franja del borde (despeñadero) deja de ser habitable
             self._migrar_borde()
             self.borde_v = 1
@@ -330,14 +339,17 @@ class Fase4:
                     if t_.get("xy") and len(t_["xy"]) >= 2 and not (ru_.get("perfil") or {}).get("z_terreno"):
                         t_["ruta"] = self._ruta_de_eje(t_["xy"], ru_ or None)
                 self.perfil_v = 1
-            if getattr(self, "puentes_agua_v", 0) < 3:   # caminos que cruzaban agua sin puente (perfil del terreno): se
-                for t_ in getattr(self, "trazados", {}).values():   # les pone su puente de orilla a orilla
+            if getattr(self, "puentes_agua_v", 0) < 7:   # los caminos y el agua: puentes secos fuera, caminos fuera del
+                movidos = []                                 # cauce, y su puente donde cruzan el agua que se ve
+                for k_, t_ in list(getattr(self, "trazados", {}).items()):
                     ru_ = t_.get("ruta")
                     if ru_ and (ru_.get("perfil") or {}).get("z"):
                         self._quitar_puentes_auto(ru_)
-                        self._puentes_en_agua(ru_, float((t_.get("via") or {}).get("ancho_m", 6.0)),
-                                              self._puntas_unidas(t_["xy"]) if t_.get("xy") else (False, False))
-                self.puentes_agua_v = 3
+                        if self._arreglar_agua(t_, k_):
+                            movidos.append(k_)
+                for k_ in movidos:
+                    self._soldar_puntas(k_)
+                self.puentes_agua_v = 7
                 self._recortar_puntas_mojadas()
                 if hasattr(self, "_red_cambio"):
                     self._red_cambio()
@@ -541,7 +553,8 @@ class Fase4:
 
     # ------------------------------------------------------------------ vías: franja sin casas
     def _segmentos_vias(self):
-        """Ejes de las vías trazadas como segmentos en metros: (n, 5) x0 y0 x1 y1 medio_ancho."""
+        """Ejes de las vías trazadas como segmentos en metros: (n, 5) x0 y0 x1 y1 medio_ancho. Dentro del casco de un
+        pueblo (sus manzanas a la vista) el camino es una calle más: ese tramo no cuenta."""
         out = []
         for t in getattr(self, "trazados", {}).values():
             xy = t.get("xy")
@@ -549,8 +562,57 @@ class Fase4:
                 continue
             semi = float((t.get("via") or {}).get("ancho_m", 5.0)) / 2
             P = np.asarray(xy, float) * 1000
-            out.append(np.column_stack([P[:-1, 0], P[:-1, 1], P[1:, 0], P[1:, 1], np.full(len(P) - 1, semi)]))
+            S = np.column_stack([P[:-1, 0], P[:-1, 1], P[1:, 0], P[1:, 1], np.full(len(P) - 1, semi)])
+            # (los segmentos largos se parten cada 10 m, para que el borde del casco corte bien)
+            Q = []
+            for x0, y0, x1, y1, sm in S:
+                m_ = max(1, int(math.hypot(x1 - x0, y1 - y0) // 10.0))
+                for q in range(m_):
+                    Q.append([x0 + (x1 - x0) * q / m_, y0 + (y1 - y0) * q / m_, x0 + (x1 - x0) * (q + 1) / m_,
+                              y0 + (y1 - y0) * (q + 1) / m_, sm])
+            Q = np.asarray(Q, float).reshape(-1, 5)
+            if len(Q):
+                Q = Q[~self._en_casco((Q[:, 0] + Q[:, 2]) / 2, (Q[:, 1] + Q[:, 3]) / 2)]
+            out.append(Q)
         return np.concatenate(out) if out else np.zeros((0, 5))
+
+    def _en_casco(self, xs, ys):
+        """¿Los puntos (xs, ys) [m] caen dentro del casco de algún pueblo (sus manzanas a la vista y media calle más)?"""
+        xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+        dentro = np.zeros(xs.shape, bool)
+        for pl in getattr(self, "planes", {}).values():
+            Z = pl.get("zona_urb")
+            if not Z:
+                continue
+            ux, uy = math.cos(pl["ang"]), math.sin(pl["ang"])
+            u = (xs - pl["ox"]) * ux + (ys - pl["oy"]) * uy
+            v = (xs - pl["ox"]) * -uy + (ys - pl["oy"]) * ux
+            R = np.asarray(Z, float)
+            dentro |= ((u[..., None] >= R[:, 0]) & (u[..., None] <= R[:, 1]) & (v[..., None] >= R[:, 2])
+                       & (v[..., None] <= R[:, 3])).any(axis=-1)
+        return dentro
+
+    def _zonas_urbanas(self):
+        """La zona urbana de cada plano: las manzanas del damero a la vista (con casas, la plaza o un edificio público),
+        con media calle y 1 m alrededor. Si cambió, se rehacen los segmentos de las vías y qué lotes quedan sobre ellas."""
+        cambio = False
+        m = CALLE / 2 + 1.0
+        for aid, pl in getattr(self, "planes", {}).items():
+            occ = self._ocupados(aid)
+            bloques = {(0, 0)} | {(int(pl["bk"][k]), int(pl["bm"][k])) for k in occ if pl["tipo"][k] == 0}
+            for g, (x_, y_, fx_, fy_) in pl["edif"].items():
+                k = int(np.argmin(np.hypot(pl["x"] - x_, pl["y"] - y_)))
+                bloques.add((int(pl["bk"][k]), int(pl["bm"][k])))
+            Z = sorted([round(u0 - m, 1), round(u1 + m, 1), round(v0 - m, 1), round(v1 + m, 1)]
+                       for b, (u0, u1, v0, v1) in pl.get("manzanas", {}).items() if b in bloques)
+            if Z != pl.get("zona_urb"):
+                pl["zona_urb"] = Z
+                cambio = True
+        if cambio:
+            self._rehacer_mascaras_vias()
+            for pl in self.planes.values():
+                self._lotes_vs_vias(pl)
+        return cambio
 
     def _actualizar_vias(self):
         n = hash(tuple(sorted((str(k), t.get("nivel"), len(t["xy"])) for k, t in getattr(self, "trazados", {}).items()
@@ -558,6 +620,10 @@ class Fase4:
         if n == self.ver_vias:
             return False
         self.ver_vias = n
+        self._rehacer_mascaras_vias()
+        return True
+
+    def _rehacer_mascaras_vias(self):
         self._segs_via = self._segmentos_vias()
         self.via_mask_casa = self._franja_vias(10.0)            # una casa del campo (con su ramada y corral) a 10 m del borde
         m = np.zeros((self.ny, self.nx), bool)
@@ -569,7 +635,6 @@ class Fase4:
             d = _dist_segs((xx.ravel() + 0.5) * self.dx, (yy.ravel() + 0.5) * self.dx, np.array([[x0, y0, x1, y1, 0.0]]))
             m[i0:i1 + 1, j0:j1 + 1] |= (d <= r).reshape(yy.shape)
         self.via_mask = m
-        return True
 
     def _franja_vias(self, margen):
         """Celdas a menos de 'margen' m del borde de alguna vía trazada."""
@@ -942,13 +1007,21 @@ class Fase4:
         rio = (np.asarray(self.strahler) > 0) & ~lago
         ancho = np.asarray(getattr(self, "ancho_rio", np.zeros(agua.shape)), np.float32)
         vis = agua & (~rio | (ancho >= ANCHO_VISIBLE))
-        if not vis.any():
-            dov, W = np.full(agua.shape, 1e4, np.float32), np.zeros(agua.shape, np.float32)
-        else:
-            d, (ii, jj) = distance_transform_edt(~vis, return_indices=True)
+        dov, W = np.full(agua.shape, 1e4, np.float32), np.zeros(agua.shape, np.float32)
+        if vis.any():
+            # por clases de ancho: la orilla de un río ancho no la tapa un cauce angosto que pasa más cerca de su eje
             semi = np.where(rio, np.maximum(ancho / 2, 1.5), self.dx / 2)
-            dov = (d * self.dx - semi[ii, jj]).astype(np.float32)
-            W = np.where(rio[ii, jj], ancho[ii, jj], 40.0).astype(np.float32)
+            Wc = np.where(rio, ancho, 40.0)
+            clases = [vis & ~rio] + [vis & rio & (ancho >= lo) & (ancho < hi) for lo, hi in
+                                     ((0, 10), (10, 30), (30, 60), (60, 1e9))]
+            for m in clases:
+                if not m.any():
+                    continue
+                d, (ii, jj) = distance_transform_edt(~m, return_indices=True)
+                dc = (d * self.dx - semi[ii, jj]).astype(np.float32)
+                mejor = dc < dov
+                dov = np.where(mejor, dc, dov)
+                W = np.where(mejor, Wc[ii, jj], W).astype(np.float32)
         _CACHE4["ov"] = (clave, dov, W)
         return dov, W
 
@@ -1550,6 +1623,48 @@ class Fase4:
             self._quitar_solar(vieja)
             self._poner_casa(h, vieja)
 
+    def rutas_fuera_del_casco(self, ru):
+        """Los pedazos de la ruta ru que quedan fuera de los cascos (para dibujarla: adentro la reemplazan las calles).
+        Cada pedazo lleva un punto de adentro en cada punta que toca un casco, para que llegue a la calle; las
+        distancias, el perfil y las obras se recortan y se miden desde su propio inicio."""
+        xy, pf = ru.get("xy_km"), ru.get("perfil") or {}
+        d = pf.get("d_km")
+        if not xy or not d or len(xy) != len(d) or not any(pl.get("zona_urb") for pl in getattr(self, "planes", {}).values()):
+            return [ru]
+        P = np.asarray(xy, float) * 1000
+        dentro = self._en_casco(P[:, 0], P[:, 1])
+        if not dentro.any():
+            return [ru]
+        n = len(P)
+        afuera = ~dentro
+        piezas = []
+        q = 0
+        while q < n:
+            if not afuera[q]:
+                q += 1
+                continue
+            q1 = q
+            while q1 + 1 < n and afuera[q1 + 1]:
+                q1 += 1
+            a, b = max(0, q - 1), min(n - 1, q1 + 1)
+            q = q1 + 1
+            if b - a < 1:
+                continue
+            d0, d1 = float(d[a]), float(d[b])
+            r = {k: v for k, v in ru.items() if k not in ("xy_km", "perfil", "estructuras", "puentes_km", "alcantarillas_km")}
+            r["xy_km"] = xy[a:b + 1]
+            r["perfil"] = {k: [round(x - d0, 4) for x in v[a:b + 1]] if k == "d_km" else v[a:b + 1] for k, v in pf.items()
+                           if isinstance(v, list) and len(v) == n}
+            r["estructuras"] = [dict(e, d0_km=round(e["d0_km"] - d0, 4), d1_km=round(e["d1_km"] - d0, 4))
+                                for e in ru.get("estructuras", []) if e["d0_km"] >= d0 - 1e-6 and e["d1_km"] <= d1 + 1e-6]
+            r["puentes_km"] = [[round(x0 - d0, 4), round(x1 - d0, 4)] for x0, x1 in ru.get("puentes_km", [])
+                               if x0 >= d0 - 1e-6 and x1 <= d1 + 1e-6]
+            r["alcantarillas_km"] = [[round(x[0] - d0, 4), round(x[1] - d0, 4)] + list(x[2:]) for x in ru.get("alcantarillas_km", [])
+                                     if x[0] >= d0 - 1e-6 and x[1] <= d1 + 1e-6]
+            r["largo_km"] = round(d1 - d0, 4)
+            piezas.append(r)
+        return piezas
+
     def _planes_al_dia(self):
         """Al abrir una partida: si algún plano de pueblo es de una versión anterior, se rehacen ya (no al mes)."""
         if any(pl.get("v") != PLAN_V for pl in getattr(self, "planes", {}).values()):
@@ -1587,6 +1702,7 @@ class Fase4:
                     self._reubicar_pueblo(a)
                 else:
                     self._lotes_vs_vias(pl)
+        self._zonas_urbanas()
         self._reservar_cascos()
         if hasattr(self, "canales"):
             self._pestes_patio()

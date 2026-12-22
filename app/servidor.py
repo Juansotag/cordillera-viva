@@ -993,7 +993,7 @@ def api_vegetacion3d(mid):
 _DIRS8 = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
 
-def _cauce_fino(tr, big, win, fz):
+def _cauce_fino(tr, big, win, fz, no_inundar=None):
     """Cauces y agua en la malla fina de la vista 3D de cerca (fz vértices por celda, la misma que arma el cliente al
     ampliar las alturas).
     Un solo eje hidráulico por río: la línea suave de la red (og.muestras_de_rios) con caudal, ancho W y profundidad
@@ -1437,6 +1437,10 @@ def _cauce_fino(tr, big, win, fz):
             R_veg = np.minimum(R_v, 1.5 * semiW + 15.0)
             cand = selW & (dWm < R_v) & sin_mar & ~en_lago_ & (((zf <= lv + 0.3) & (dWm < R_veg)) |
                                                                ((zf <= lv + 0.6 + 0.5 * Hv) & (Vf < 0.3)))
+            if no_inundar is not None:                       # la tierra que usa la partida no se vuelve lago
+                ny_, nx_ = np.meshgrid(np.arange(zf.shape[0]) / fz, np.arange(zf.shape[1]) / fz, indexing="ij")
+                cand &= map_coordinates(no_inundar.astype(np.float32), [ny_, nx_], order=0, mode="nearest") < 0.5
+                del ny_, nx_
             semilla = selW & (dWm < np.maximum(semiW, 0.75 * celda)) & sin_mar & ~en_lago_
             F = binary_propagation(semilla, mask=cand | semilla)
         if F.any():
@@ -1524,6 +1528,27 @@ def api_suelo3d(mid):
     lago = c["lago_prof"][big] if "lago_prof" in c else np.zeros((I1 - I0, J1 - J0), np.float32)
     en_lago = lago > 0.05
     rio = c["rios"][big] & ~en_lago & ~c["oceano"][big]
+    # en una partida, el "lago alargado" de los ríos anchos no cubre la tierra que la gente usa (fincas, casco, calles,
+    # caminos, cultivos, potreros y las casas con 10 m alrededor): eso es tierra, aunque quede a ras del río
+    no_inundar = None
+    cp0 = _partida_de_peticion(mid)
+    if cp0 is not None:
+        with cp0.lock:
+            pp = cp0.p
+            T4_ = territorio.T4
+            u_ = pp.uso[big]
+            m_ = (pp.lote_de[big] >= 0) | (pp.lote_de[big] == T4_.URBANO) | np.isin(u_, (T4_.SOLAR, T4_.CULTIVO, T4_.POTRERO, T4_.ROZA, T4_.MINA))
+            for k_ in ("calle_mask", "plaza_mask", "via_mask"):
+                if getattr(pp, k_, None) is not None:
+                    m_ |= np.asarray(getattr(pp, k_))[big]
+            casas_ = np.zeros(u_.shape, bool)
+            for h_ in pp.hogares.values():
+                if h_.vivo and h_.casa >= 0:
+                    ci_, cj_ = divmod(h_.casa, pp.nx)
+                    if I0 <= ci_ < I1 and J0 <= cj_ < J1:
+                        casas_[ci_ - I0, cj_ - J0] = True
+        from scipy.ndimage import binary_dilation
+        no_inundar = binary_dilation(m_ | casas_, iterations=1) & ~c["rios"][big]
     corte = np.zeros(rio.shape, np.float32)
     orilla = np.zeros(rio.shape, np.float32)
     agua_rio = np.zeros(rio.shape, bool)
@@ -1592,6 +1617,8 @@ def api_suelo3d(mid):
             R_veg = np.minimum(R, 0.75 * Wb[iw, jw] + 15.0)          # la tierra con vegetación, solo junto al cauce
             cand = (dW * dx < R) & ~en_lago & ~c["oceano"][big] & (((zb <= lvW + 0.3) & (dW * dx < R_veg)) |
                                                                    ((zb <= lvW + 0.6 + 0.5 * HW) & (Vb < 0.3)))
+            if no_inundar is not None:
+                cand &= ~no_inundar
             Fg = binary_propagation(ancho, mask=cand | ancho)
             sg = max(1.0, 20.0 / dx)
             lvS = np.where(Fg, _gf(np.where(Fg, lvW, 0.0), sg) / np.maximum(_gf(Fg.astype(np.float64), sg), 1e-6), lvW)
@@ -1665,7 +1692,7 @@ def api_suelo3d(mid):
     fino = None
     if fz > 1 and f == 1:                                    # de cerca: cauces y agua en la malla fina del 3D
         from scipy.ndimage import map_coordinates
-        dzF, nvF, agF, orF, nlF, cintas, abF, sdF, smF = _cauce_fino(tr, big, win, fz)
+        dzF, nvF, agF, orF, nlF, cintas, abF, sdF, smF = _cauce_fino(tr, big, win, fz, no_inundar)
         F2, C2 = dzF.shape
         yy, xx = np.meshgrid(np.arange(F2) / fz, np.arange(C2) / fz, indexing="ij")
         up = lambda m: map_coordinates(np.asarray(m, np.float32), [yy, xx], order=1)
@@ -2392,8 +2419,11 @@ def api_ter_vista3d(mid, pid):
             if t.get("estado", "abierto") != "abierto" or not ru or not ru.get("perfil") or "z_terreno" not in ru["perfil"]:
                 continue
             v_ = t["via"]
-            vias.append({"id": 90000 + k, "nodos": [], "via": {"tipo": v_["tipo_via"], "ancho": v_["ancho_m"], "ap": v_["apariencia"]},
-                         "rutas": [{"metodo": "optima", **ru}], "j": {}, "empalme": [True, True], "nombre": t.get("nombre")})
+            # dentro del casco de un pueblo el camino es una calle más: solo se dibujan los pedazos de afuera
+            piezas = p.rutas_fuera_del_casco(ru) if hasattr(p, "rutas_fuera_del_casco") else [ru]
+            for q_, ru_ in enumerate(piezas):
+                vias.append({"id": 90000 + k * 64 + q_, "nodos": [], "via": {"tipo": v_["tipo_via"], "ancho": v_["ancho_m"], "ap": v_["apariencia"]},
+                             "rutas": [{"metodo": "optima", **ru_}], "j": {}, "empalme": [True, True], "nombre": t.get("nombre")})
         obras = p.obras_vista() if hasattr(p, "obras_vista") else []
         bancos = p.bancos_vista() if hasattr(p, "bancos_vista") else []
         sedes = {b["casa"] for b in bancos if b.get("casa") is not None}
