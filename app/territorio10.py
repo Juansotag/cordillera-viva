@@ -1691,6 +1691,34 @@ class FichasSociedad:
         out["acciones"] = acc
         return out
 
+    def tablero_foto(self, aid=None):
+        """Lo de hoy para el tablero, más la política (concejo, alcalde e historial de elecciones) y los puestos con
+        sueldo (ocupados por gente del territorio o de afuera, y vacantes) con los pensionados."""
+        out = super().tablero_foto(aid)
+        if getattr(self, "sociedad_v", 0) < 1:
+            return out
+        g = self.gob or {}
+        alc = g.get("alcalde", -1)
+        out["gobierno"] = {
+            "partidos": {k: {"nombre": NOMBRE_PARTIDO[k], "color": v["color"]} for k, v in PARTIDOS.items()},
+            "concejo": [k for _, k in g.get("concejo", [])],
+            "partido_alcalde": g.get("partido"), "alcalde": self.p_nombre[alc] if alc is not None and alc >= 0 else None,
+            "proxima": g.get("proxima"),
+            "elecciones": [{"semana": e["semana"], "motivo": e["motivo"], "votos": e["votos"], "sillas": e["sillas"],
+                            "votantes": e["votantes"], "adultos": e["adultos"], "partido": e["partido"],
+                            "alcalde": self.p_nombre[e["alcalde"]]} for e in g.get("historial", [])]}
+        pu = {}
+        for p_ in self.puestos.values():
+            r = pu.setdefault(p_["tipo"], [0, 0, 0])
+            r[2 if p_["pid"] < 0 else 1 if p_["ext"] else 0] += 1
+        pens = getattr(self, "pensiones", {})
+        out["puestos"] = {"por_tipo": {NOMBRE_PUESTO[t]: v for t, v in sorted(pu.items(), key=lambda kv: -sum(kv[1]))},
+                          "sueldos": {NOMBRE_PUESTO[t]: round(self.sueldos[t], 1) for t in pu},
+                          "sueldo_ref": round(self.sueldo_ref, 1),
+                          "pensionados": sum(1 for p in pens if self.p_vivo[p]),
+                          "pensiones_mes": round(sum(v for p, v in pens.items() if self.p_vivo[p]) * self.sueldo_ref, 1)}
+        return out
+
     def familias(self):
         filas = super().familias()
         if getattr(self, "sociedad_v", 0) < 1:

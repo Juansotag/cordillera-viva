@@ -121,6 +121,9 @@
       ["educacion", "Escuela: cobertura y repitencia" + (terr ? "" : " · todo el territorio"), 6],
       ["empleo", "Empleo con sueldo y comercio" + (terr ? "" : " · todo el territorio"), 6],
       ["elecciones", "Elecciones: votos por partido" + (terr ? "" : " · todo el territorio"), 6],
+      ["concejo", "Concejo y alcalde hoy" + (terr ? "" : " · todo el territorio"), 6],
+      ["resultados", "Resultados de cada elección" + (terr ? "" : " · todo el territorio"), 6],
+      ["puestos", "Puestos con sueldo hoy" + (terr ? "" : " · todo el territorio"), 6],
       ["escolaridad", "Bachilleres y años de escuela" + (terr ? "" : " · todo el territorio"), 6],
       ["fletes", "Transporte: flete y carga" + (terr ? "" : " · todo el territorio"), 12],
       ["eventos", "Desastres: cuándo, qué y cuánto costaron" + (terr ? "" : " · todo el territorio"), 12]];
@@ -201,11 +204,56 @@
         .map(([k, n, col]) => ({ nombre: n, ...serie(k), color: col, u: "personas" })), { ley: ley("empleo") });
       const PART = [["conservador", "Conservador", "#2a5bd7"], ["liberal", "Liberal", "#d93a2b"], ["socialista", "Socialista", "#b0186d"], ["cristiano", "Cristiano", "#7b4fc4"], ["tecnocrata", "Tecnócrata", "#13866f"]];
       lineas(cv("elecciones"), PART.map(([k, n, col]) => ({ nombre: n, ...serie("votos_" + k), color: col, u: "%" })).concat([{ nombre: "Participación", ...serie("participacion"), color: "#8a8f8c", u: "%" }]), { ley: ley("elecciones") });
+      const G = TB.F.gobierno;
+      if (G && G.concejo.length) hemiciclo(cv("concejo"), G, ley("concejo")); else vacio(cv("concejo"), "Todavía no hay concejo");
+      if (G && G.elecciones.length) {
+        const orden = Object.keys(G.partidos);
+        cv("resultados").style.height = `${Math.max(210, 36 * G.elecciones.length + 12)}px`;
+        barrasApiladasH(cv("resultados"), G.elecciones.slice().reverse().map(e => {
+          const tot = Object.values(e.votos).reduce((a, b) => a + b, 0) || 1;
+          return { nombre: `Año ${Math.floor(e.semana / 52)}${e.motivo !== "periodo" ? " (anticipada)" : ""}`,
+                   partes: orden.map(k => [G.partidos[k].nombre, 100 * (e.votos[k] || 0) / tot, G.partidos[k].color]),
+                   nota: `Gana ${e.alcalde} (${G.partidos[e.partido].nombre}) · votó el ${nf(100 * e.votantes / Math.max(1, e.adultos))} % · concejo: ${orden.filter(k => e.sillas[k]).map(k => `${G.partidos[k].nombre.replace(/^(Partido|Movimiento) /, "")} ${e.sillas[k]}`).join(", ")}` };
+        }), ley("resultados"), "% de los votos");
+      } else vacio(cv("resultados"), "Todavía no hay elecciones");
+      const PU = TB.F.puestos;
+      if (PU && Object.keys(PU.por_tipo).length) {
+        cv("puestos").style.height = `${Math.max(210, 36 * Object.keys(PU.por_tipo).length + 12)}px`;
+        barrasApiladasH(cv("puestos"), Object.entries(PU.por_tipo).map(([n, [loc, ext, vac]]) => ({ nombre: n,
+          partes: [["Del territorio", loc, CAT[2]], ["Vino de afuera", ext, CAT[0]], ["Vacante", vac, "#c9cfc9"]],
+          nota: `sueldo $${nf(PU.sueldos[n], 0)} al mes` })), ley("puestos"), "puestos");
+        ley("puestos").innerHTML += `<span class="tb-nota">Sueldo de referencia: $${nf(PU.sueldo_ref, 1)} al mes. Jubilados con pensión: ${nf(PU.pensionados)} ($${nf(PU.pensiones_mes, 0)} al mes, los paga la Nación).</span>`;
+      } else vacio(cv("puestos"), "Todavía no hay puestos con sueldo");
       lineas(cv("escolaridad"), [{ nombre: "Bachilleres", ...serie("bachilleres"), color: CAT[0], u: "personas" }], { ley: ley("escolaridad") });
     }
     lineas(cv("fletes"), [{ nombre: "Factor del flete (× referencia)", ...serie("factor_flete"), color: CAT[1], u: "×" },
                           { nombre: "Factor del flete por el agua", ...serie("factor_flete_agua"), color: CAT[2], u: "×" },
                           { nombre: "Costo medio a la puerta ($/kg × 100)", t: serie("costo_puerta_medio").t, v: serie("costo_puerta_medio").v.map(v => 100 * v), color: CAT[0], u: "¢/kg" }], { ley: ley("fletes") });
+  }
+  // concejo en hemiciclo: una silla por concejal, de izquierda a derecha por partido; el color del alcalde en el centro
+  function hemiciclo(cv, G, el) {
+    const { g, W, H } = lienzo(cv);
+    const ORD = ["socialista", "liberal", "tecnocrata", "cristiano", "conservador"];
+    const sillas = G.concejo.slice().sort((a, b) => ORD.indexOf(a) - ORD.indexOf(b)), n = sillas.length;
+    const filas = n <= 7 ? 1 : n <= 15 ? 2 : 3;
+    const cx = W / 2, cy = H - 34, R = Math.min(W / 2 - 16, H - 52), r0 = R * (filas === 1 ? 0.78 : 0.5);
+    const radios = [...Array(filas)].map((_, k) => filas === 1 ? R * 0.78 : r0 + (R - r0) * k / (filas - 1));
+    const sumR = radios.reduce((a, b) => a + b, 0);
+    let cupos = radios.map(r => Math.max(1, Math.round(n * r / sumR)));
+    while (cupos.reduce((a, b) => a + b, 0) > n) cupos[cupos.indexOf(Math.max(...cupos))]--;
+    while (cupos.reduce((a, b) => a + b, 0) < n) cupos[cupos.length - 1]++;
+    const pos = [];
+    radios.forEach((r, k) => { const m = cupos[k]; for (let i = 0; i < m; i++) { const t = m === 1 ? Math.PI / 2 : Math.PI - Math.PI * i / (m - 1); pos.push({ x: cx + r * Math.cos(t), y: cy - r * Math.sin(t), t }); } });
+    pos.sort((a, b) => b.t - a.t);
+    const rad = Math.max(5, Math.min(14, (Math.PI * R / Math.max(...cupos)) * 0.36));
+    pos.forEach((p, i) => { const k = sillas[i]; g.fillStyle = G.partidos[k].color; g.beginPath(); g.arc(p.x, p.y, rad, 0, 2 * Math.PI); g.fill(); });
+    g.fillStyle = TINTA; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = "600 13px Archivo, sans-serif";
+    g.fillText(`${n} concejales`, cx, cy - 4);
+    g.font = "10.5px Archivo, sans-serif"; g.fillStyle = GRIS;
+    if (G.alcalde) g.fillText(`Alcalde: ${G.alcalde} (${G.partidos[G.partido_alcalde].nombre})`, cx, cy + 16);
+    if (G.proxima != null) g.fillText(`Próximas elecciones: año ${Math.floor(G.proxima / 52)}`, cx, cy + 29);
+    const cuenta = {}; sillas.forEach(k => { cuenta[k] = (cuenta[k] || 0) + 1; });
+    leyenda(el, ORD.filter(k => cuenta[k]).map(k => [`${G.partidos[k].nombre} · ${cuenta[k]}`, G.partidos[k].color, null]));
   }
   function vacio(cv, txt) { const { g, W, H } = lienzo(cv); g.fillStyle = GRIS; g.textAlign = "center"; g.fillText(txt, W / 2, H / 2); }
   // barras horizontales apiladas: una fila por ítem, con sus partes y una nota a la derecha
