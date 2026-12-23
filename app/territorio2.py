@@ -1093,8 +1093,12 @@ class Fase2:
             mer = self.mercados[m] if m < len(self.mercados) else self.mercados[0]
             xy = (mer["j"] + 0.5) * self.dx / 1000, (mer["i"] + 0.5) * self.dx / 1000
             self._registrar_evento("plaga", xy, 0, 0, nl, perdida, ha, {"plaga": PLAGAS[k], "cultivo": k})
-            zona = f"la {mer['nombre'][0].lower()}{mer['nombre'][1:]}" if mer["tipo"] == "puerta" else mer["nombre"]
-            self._noticia("amenaza", f"Plaga de {PLAGAS[k]} en {ARTICULO.get(k, k)} de la zona de {zona}: se pierde cerca del "
+            if mer["tipo"] == "puerta":                      # "de la parada de mulas de…", "del puerto fluvial de…"
+                art = "del" if str(mer["nombre"]).split(" ")[0] in ("Puerto", "Muelle", "Camino") else "de la"
+                zona = f"{art} {mer['nombre'][0].lower()}{mer['nombre'][1:]}"
+            else:
+                zona = f"de {mer['nombre']}"
+            self._noticia("amenaza", f"Plaga de {PLAGAS[k]} en {ARTICULO.get(k, k)} de la zona {zona}: se pierde cerca del "
                                      f"{golpe * 100:.0f} % de la cosecha de {_n(nl, 'lote', 'lotes')}.", *xy)
 
     def _epidemias_mes(self):
@@ -1539,6 +1543,7 @@ class Fase2:
         return {"caminos": cam, "minas": minas, "eventos_recientes": recientes, "servicios": serv,
                 "municipio": self.municipio, "tren": bool(self.tren), "trazados": traz,
                 "senderos": self.senderos_xy() if hasattr(self, "senderos_xy") else [],
+                "canoas": self.senderos_canoa() if hasattr(self, "senderos_canoa") else [],
                 "obras": [{k: o[k] for k in ("tipo", "x", "y", "chico", "nombre", "ref") if k in o} for o in self.obras_vista()]
                 if hasattr(self, "obras_vista") else [],
                 "bancos": [{"x": b["x"], "y": b["y"], "nombre": b["nombre"], "id": b["id"]} for b in self.bancos_vista()] if hasattr(self, "bancos_vista") else [],

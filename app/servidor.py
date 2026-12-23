@@ -2274,6 +2274,8 @@ def _cargar_corredor(mid, pid):
     p._migrar_fase7()                                # salidas, navegación y colonización desde la puerta (fase 7)
     p._migrar_fase10()                               # la sociedad: escuela, puestos, gobierno, tiendas (fase 10)
     p._planes_al_dia()                               # planos de pueblo de una versión anterior: se rehacen ya
+    if hasattr(p, "_migrar_senderos_canoa"):
+        p._migrar_senderos_canoa()                   # senderos que atravesaban ríos: llegan a la orilla y cruzan en canoa
     c = territorio.Corredor(p, carpeta)
     with _CANDADO_P:
         PARTIDAS.setdefault((mid, pid), c)
@@ -2496,6 +2498,7 @@ def api_ter_vista3d(mid, pid):
                "edificios": edificios, "calles": calles, "plazas": plazas, "reses": reses, "canales": canales,
                "obras": obras, "bancos": bancos, "tiendas": p.tiendas_vista() if hasattr(p, "tiendas_vista") else [],
                "senderos": p.senderos_vista() if hasattr(p, "senderos_vista") else [],
+               "canoas": p.senderos_canoa() if hasattr(p, "senderos_canoa") else [],
                "semana": p.semana, "animales": f3["animales"], "especies": list(f3.get("nombres", {}).keys())}
     return jsonify(out)
 

@@ -32,7 +32,9 @@ ALCANCE0, ALCANCE_ANIO, ALCANCE_KMRED, ALCANCE_MAX = 6.0, 1.2, 0.5, 80.0    # km
 PAGO_MUNI_ANIOS, PAGO_NACION_ANIOS = 6.0, 10.0
 COSTO_PUERTO = {"puerto_mar": 2500.0, "puerto_rio": 1500.0}
 COSTO_PUERTO_MUNI = 600.0       # un puerto fluvial pequeño que puede hacer el municipio
-CARGA_PUERTO_T = 30.0           # la Nación estudia un puerto si el territorio mueve al menos esto con el exterior
+CARGA_PUERTO_T = 10.0           # la Nación estudia un puerto si el territorio mueve al menos esto con el exterior
+PUERTO_JUNTO_M = 300.0          # una puerta puesta a mano a menos de esto de agua navegable que sale del mapa es un puerto
+CARGA_NUEVA_MAX = 4.0           # con una salida más barata la carga crece, como mucho a este múltiplo (regla de la mitad)
 JORNALES_EMBARCADERO = 80.0     # un embarcadero de los vecinos (convite)
 COSTO_CHAMPAN = 30.0            # lo que cuesta la canoa grande o el champán de un boga
 T_BOGA_ANIO = 50.0              # toneladas al año que mueve un boga
@@ -74,6 +76,11 @@ class Fase7:
         self.salidas_v = 2
 
     def _migrar_fase7(self):
+        self._migrar_fase7_base()
+        if getattr(self, "salidas_v", 0) >= 2:
+            self._migrar_puerto_auto()
+
+    def _migrar_fase7_base(self):
         if getattr(self, "salidas_v", 0) == 1:
             # fase 7.2: el agua es más barata, los muelles forman una red y los puertos son nodos de esa red
             self._salidas_candidatas()
@@ -105,6 +112,34 @@ class Fase7:
             if p.get("tipo") not in TIPOS_PUERTA:
                 p["tipo"] = "parada"
         self._series_fase7_alta()
+        self._recalcular_transporte()
+
+    def _migrar_puerto_auto(self):
+        """Partidas de antes: con la puerta en 'auto' puesta a mano junto a agua navegable que sale del mapa, salía una
+        parada de mulas. Ahora ahí va un puerto: se abre junto a la parada (que sigue para las mulas)."""
+        if getattr(self, "puerto_auto_v", 0) >= 1:
+            return
+        self.puerto_auto_v = 1
+        f = getattr(self, "form", {}) or {}
+        if str(f.get("tipo_puerta", "auto")) not in ("auto", "puerto") or f.get("puerta_x") is None or not self.puertas:
+            return
+        if any(str(q.get("tipo", "")).startswith("puerto") for q in self.puertas):
+            return
+        q0 = self.puertas[0]
+        pj = self._puerto_junto(q0["i"], q0["j"])
+        if pj is None or pj[3] >= q0.get("E", 1e9):
+            return
+        i, j, tipo, E = pj
+        p = self._nueva_puerta(i, j, tipo, E, "nacion")
+        p["lugar"] = q0.get("lugar", p["lugar"])                 # el puerto lleva el nombre del lugar de la parada
+        p["nombre"] = f"{TIPOS_PUERTA[tipo]} de {p['lugar']}"
+        self.salidas_hist[-1]["nombre"] = p["nombre"]
+        ci, cj = i // self.fc, j // self.fc
+        cl = int(self.nav_c[max(0, ci - 1):ci + 2, max(0, cj - 1):cj + 2].max())
+        medio = "barcos" if tipo == "puerto_mar" else ("vapores" if cl >= 3 else "champanes")
+        self._noticia("caminos", f"Abre {al_de(p['nombre'], '')} junto a {al_de(q0['nombre'], '')}: la parada queda "
+                                 f"sobre agua navegable y los {medio} sacan la carga por ahí.", p["x"], p["y"])
+        self._red_agua()
         self._recalcular_transporte()
 
     def _series_fase7_alta(self):
@@ -234,11 +269,11 @@ class Fase7:
             return 0.0
         return float(self.puertas[q].get("E", 0.0) - self.puertas[0].get("E", 0.0))
 
-    def _orilla_cerca(self, i, j, r_m=3000.0):
+    def _orilla_cerca(self, i, j, r_m=3000.0, clase_min=1):
         """Celda de tierra firme junto al agua navegable más cercana a (i, j): donde va un puerto o un muelle."""
         r = int(math.ceil(r_m / self.dx))
         i0, i1, j0, j1 = max(0, i - r), min(self.ny, i + r + 1), max(0, j - r), min(self.nx, j + r + 1)
-        nav = self.nav[i0:i1, j0:j1] >= 1
+        nav = self.nav[i0:i1, j0:j1] >= clase_min
         from scipy.ndimage import binary_dilation
         orilla = binary_dilation(nav) & ~nav & (self.uso[i0:i1, j0:j1] != ROCA_U) & (self.pend[i0:i1, j0:j1] < 0.6)
         orilla &= self._interior(i0, i1, j0, j1)
@@ -247,6 +282,24 @@ class Fase7:
         yy, xx = np.nonzero(orilla)
         q = int(np.argmin((yy + i0 - i) ** 2 + (xx + j0 - j) ** 2))
         return int(yy[q] + i0), int(xx[q] + j0)
+
+    def _puerto_junto(self, i, j, r_m=PUERTO_JUNTO_M):
+        """Si a menos de r_m de (i, j) hay agua navegable para champán o vapor que sale del mapa: (i, j, tipo, E) del
+        puerto en la orilla más cercana (E: el costo de afuera de las salidas por agua más lo que se navega hasta
+        ellas). Si no, None."""
+        aguas = [c for c in getattr(self, "salidas_cand", []) if c["tipo"] != "tierra"]
+        if not aguas:
+            return None
+        o = self._orilla_cerca(int(i), int(j), r_m, clase_min=2)
+        if o is None:
+            return None
+        fuentes = [(c["bi"] // self.fc) * self.nxc + c["bj"] // self.fc for c in aguas]
+        Dw, _, _ = self._dijkstra_agua(fuentes, 2)
+        w = self._agua_junto((o[0] // self.fc) * self.nxc + o[1] // self.fc)
+        if w is None or not np.isfinite(Dw[w]):
+            return None
+        tipo = "puerto_mar" if self.mar[max(0, o[0] - 3):o[0] + 4, max(0, o[1] - 3):o[1] + 4].any() else "puerto_rio"
+        return int(o[0]), int(o[1]), tipo, float(min(c["E"] for c in aguas) + Dw[w])
 
     def _elegir_puerta_inicial(self):
         """La mejor salida del mapa (la de menor E): un puerto si hay mar o río navegable, o la tierra del borde más baja
@@ -351,9 +404,11 @@ class Fase7:
         j = int(np.clip(x_km * 1000 / self.dx, 0, self.nx - 1)) // self.fc
         return i * self.nxc + j
 
-    def _ahorro_salida(self, i, j, dE, con_camino=True):
+    def _ahorro_salida(self, i, j, dE, con_camino=True, inducida=False):
         """Lo que se ahorraría la carga del territorio al año (en $) con una salida nueva en (i, j) y costo de afuera
-        relativo dE: Dijkstra desde la salida (y, si hace falta, un camino de herradura hasta la red)."""
+        relativo dE: Dijkstra desde la salida (y, si hace falta, un camino de herradura hasta la red). Con 'inducida',
+        cuenta también la carga nueva que traería la salida más barata (regla de la mitad): la de cada celda crece en
+        proporción a lo que baja su flete (hasta CARGA_NUEVA_MAX veces) y esa carga nueva vale la mitad del ahorro."""
         from scipy.sparse.csgraph import dijkstra
         cg = getattr(self, "_cg", None)
         if cg is None or cg.sum() <= 0 or not hasattr(self, "_G"):
@@ -372,7 +427,11 @@ class Fase7:
         tar = self._tarifa()
         nuevo = np.maximum(0.0, D + dE) * tar
         viejo = self.c_puerta.ravel()
-        return float(np.sum(cg * np.maximum(0.0, viejo - nuevo))), L
+        gana = np.maximum(0.0, viejo - nuevo)
+        if not inducida:
+            return float(np.sum(cg * gana)), L
+        f = np.clip(viejo / np.maximum(np.minimum(nuevo, viejo), viejo / CARGA_NUEVA_MAX + 1e-12), 1.0, CARGA_NUEVA_MAX)
+        return float(np.sum(cg * gana * (1 + f) / 2)), L
 
     # ------------------------------------------------------------------ cada año: salidas nuevas
     def _anio_fase7(self):
@@ -504,20 +563,21 @@ class Fase7:
             ci, cj = divmod(int(c), self.nxc)
             d = np.hypot(yy - ci, xx - cj) * lado * 2.5
             return float(np.sum(cg * np.maximum(0, viejo - np.maximum(0, d + E_de(c) - E0) * tar)))
+        # (una parada o una estación cerca no estorba: el puerto es otra salida, por el agua)
         cerca = [c for c in cand if all(math.hypot(c // self.nxc - p["i"] / self.fc, c % self.nxc - p["j"] / self.fc) * lado > 3
-                                         for p in self.puertas)]
+                                         for p in self.puertas if str(p.get("tipo", "")).startswith("puerto"))]
         if not cerca:
             return
         top = sorted(cerca, key=grueso, reverse=True)[:3]
         mejor = None
         for c in top:
             ci, cj = divmod(int(c), self.nxc)
-            o = self._orilla_cerca(ci * self.fc + self.fc // 2, cj * self.fc + self.fc // 2, 600.0)
+            o = self._orilla_cerca(ci * self.fc + self.fc // 2, cj * self.fc + self.fc // 2, 600.0, clase_min=2)
             if o is None:
                 continue
             Ec = E_de(c)
             tipo = "puerto_mar" if self.mar[max(0, o[0] - 3):o[0] + 4, max(0, o[1] - 3):o[1] + 4].any() else "puerto_rio"
-            ah, L = self._ahorro_salida(o[0], o[1], Ec - E0)
+            ah, L = self._ahorro_salida(o[0], o[1], Ec - E0, inducida=True)
             camino = L * (COSTO_KM[2] + 40 * self.salario) * 1.3
             costo = COSTO_PUERTO[tipo] + camino
             if ah * PAGO_NACION_ANIOS >= costo and (mejor is None or ah / costo > mejor[0]):

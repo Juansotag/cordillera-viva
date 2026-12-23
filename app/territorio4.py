@@ -32,7 +32,7 @@ URBANO = -3                                   # lote_de de calles, plaza y lotes
 MANZANA, CALLE, FRENTE, FONDO, ESQUINA = 56.0, 9.0, 8.0, 6.5, 9.0       # m (lotes de 8 m de frente: casco apretado)
 PASO = MANZANA + CALLE
 R_CASCO = 420.0                               # m: hasta dónde llega el casco de un pueblo
-PLAN_V = 16                                    # versión del trazado de los planos (al cambiar, se rehacen)
+PLAN_V = 17                                    # versión del trazado de los planos (al cambiar, se rehacen)
 NB = 4                                        # manzanas a cada lado de la plaza
 
 # nombre: (T mínima, T máxima, invasividad por año, alcance de la semilla en m)
@@ -965,6 +965,8 @@ class Fase4:
                 off = CALLE_ORILLA / 2 + FONDO
                 L.append((x + nx_ * sd * off, y + ny_ * sd * off, -nx_ * sd, -ny_ * sd, 99, 99, 9, 0, 2, 16.0, ci,
                           math.hypot(x - ox, y - oy) + 40))             # después del damero de su misma distancia
+        # cada calle del damero que llega a la calle de la orilla empalma con ella en un cruce de verdad
+        self._empalmar_orilla(calles)
         A = np.array(L, float)
         # (u, v) locales de los lotes del damero -> mapa; los demás ya vienen en metros del mapa
         dam = A[:, 8] == 0
@@ -1258,6 +1260,45 @@ class Fase4:
                     out.append(pts_)
                 k = k1
         return out
+
+    def _empalmar_orilla(self, calles, tol=12.0):
+        """Las calles del damero terminan en la franja de la orilla, a unos metros de la calle de la orilla: cada punta a
+        menos de 'tol' m de ella se lleva al punto más cercano de esa calle, y ahí la calle de la orilla gana un vértice.
+        Así las dos comparten el punto (un cruce en T, con su esquina, sus andenes cortados y su cebra)."""
+        ori = [c for c in calles if c["tipo"] == "orilla" and len(c["pts"]) >= 2]
+        if not ori:
+            return
+        for c in calles:
+            if c["tipo"] != "damero" or len(c["pts"]) < 2:
+                continue
+            for e in (0, -1):
+                x, y = c["pts"][e]
+                ox_, oy_ = c["pts"][1 if e == 0 else -2]            # el otro extremo: la calle no puede quedar al revés
+                mejor = None
+                for co in ori:
+                    P = np.asarray(co["pts"], float)
+                    A, B = P[:-1], P[1:]
+                    d = B - A
+                    L2 = np.maximum((d * d).sum(1), 1e-9)
+                    t = np.clip(((x - A[:, 0]) * d[:, 0] + (y - A[:, 1]) * d[:, 1]) / L2, 0, 1)
+                    Q = A + d * t[:, None]
+                    dd = np.hypot(Q[:, 0] - x, Q[:, 1] - y)
+                    k = int(np.argmin(dd))
+                    if dd[k] < tol and (mejor is None or dd[k] < mejor[0]):
+                        mejor = (float(dd[k]), co, k, float(t[k]), (float(Q[k, 0]), float(Q[k, 1])))
+                if mejor is None:
+                    continue
+                _, co, k, t, q = mejor
+                pts = co["pts"]
+                if t * math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]) < 1.0:
+                    q = tuple(pts[k])                               # cae sobre un vértice: se usa ese
+                elif (1 - t) * math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]) < 1.0:
+                    q = tuple(pts[k + 1])
+                else:
+                    pts.insert(k + 1, q)
+                if math.hypot(q[0] - ox_, q[1] - oy_) < 6.0:
+                    continue
+                c["pts"][e] = (float(q[0]), float(q[1]))
 
     def _sitio_plaza(self, ox, oy, ang):
         """La plaza (la manzana junto a la calle real) en tierra firme y no muy empinada: se corre a lo largo de la calle

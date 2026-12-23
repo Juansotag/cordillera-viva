@@ -20,6 +20,7 @@ from territorio2 import NIVELES_CAMINO, VIA_DE_NIVEL, FACTOR_CAMINO, UMBRAL_CAMI
 SENDERO_MAX_M = 1500.0          # más lejos del camino, la casa sale por el monte
 SENDERO_FACTOR = 0.8            # un sendero pisado cuesta algo menos que el monte puro
 SENDERO_PASO_M = 20.0           # resolución del cálculo del sendero
+SENDERO_CANOA = 8.0             # cruzar en canoa el agua que se ve: cada metro de agua cuesta como 8 m de sendero
 PUEBLO_LEJOS_M = 300.0          # un pueblo más lejos de la red que esto pide su trocha
 JORNALES_KM_TROCHA = 40.0       # jornales por km de trocha en plano (× (1 + 4·pendiente))
 CONVITE_SEM = 1.5               # jornales por semana que pone cada familia en el convite
@@ -51,6 +52,18 @@ def _sin_repetidos(xy):
         if p != out[-1]:
             out.append(p)
     return out
+
+
+def _con_moja(xy, moja):
+    """El sendero sin vértices repetidos y, si cruza agua en canoa, la marca de cada vértice (1: en el agua)."""
+    X, M = [xy[0]], [moja[0]]
+    for p, m in zip(xy[1:], moja[1:]):
+        if p != X[-1]:
+            X.append(p)
+            M.append(m)
+        else:
+            M[-1] = max(M[-1], m)
+    return {"xy": X, "moja": M} if any(M) else {"xy": X}
 
 
 class Fase5:
@@ -428,6 +441,14 @@ class Fase5:
         pend = np.minimum(self.pend[sl], 2.0)
         uso = self.uso[sl]
         C = 1 + 6.0 * pend + 1.6 * (uso == 0) + 25 * self.agua[sl] + 4 * (uso == 7)
+        # el agua que no se vadea (lagos, mar, ríos de 8 m o más) se cruza en canoa, de orilla a orilla
+        dov_, W_ = self._orilla_vis()
+        vis = np.zeros(C.shape, bool)                     # (cualquier agua así dentro de la celda de 20 m: un río no
+        for di in range(s):                               # se cuela entre dos muestras)
+            for dj in range(s):
+                blk = (dov_[ia + di:ib:s, ja + dj:jb:s] < 0.5) & (W_[ia + di:ib:s, ja + dj:jb:s] >= RIO_VADO_M)
+                vis[:blk.shape[0], :blk.shape[1]] |= blk
+        C = np.where(vis, SENDERO_CANOA, C)
         otros = (uso == 5)                                # casas de otros: no se pasa por el patio ajeno
         if hasattr(self, "calle_mask"):
             casco = (self.lote_de[sl] == -3) & ~self.calle_mask[sl] & ~self.plaza_mask[sl]
@@ -487,22 +508,32 @@ class Fase5:
             guard += 1
         cad.reverse()
         xy = [[round(px / 1000, 4), round(py / 1000, 4)]]
-        for c in cad[1::2] + ([cad[-1]] if len(cad) % 2 == 0 else []):
-            a_, b_ = divmod(c, w)
+        moja = [0]
+        wv = vis.ravel()
+        if hasattr(self, "calle_mask"):
+            wv = wv & ~(self.calle_mask[sl] | self.plaza_mask[sl]).ravel()   # (una calle con su puente no es canoa)
+        # un vértice cada dos celdas, y además los de cada orilla (donde empieza y donde termina el agua)
+        guarda = set(range(1, len(cad), 2)) | ({len(cad) - 1} if len(cad) % 2 == 0 else set())
+        guarda |= {q for q in range(1, len(cad)) if wv[cad[q]] != wv[cad[q - 1]] or (q + 1 < len(cad) and wv[cad[q]] != wv[cad[q + 1]])}
+        for q in sorted(guarda):
+            a_, b_ = divmod(cad[q], w)
             xy.append([round((ja + b_ * s + 0.5) * self.dx / 1000, 4), round((ia + a_ * s + 0.5) * self.dx / 1000, 4)])
+            moja.append(int(wv[cad[q]]))
         ti, tj = divmod(t, w)
         fi, fj = ia + ti * s, ja + tj * s
         if via is not None:
             # se pega al punto exacto del sendero del vecino y hereda su llegada a la red
             qx_, qy_ = vecinos["P"][via]
             xy.append([round(float(qx_) / 1000, 4), round(float(qy_) / 1000, 4)])
+            moja.append(0)
             o_ = vecinos["info"][via]
-            return {"xy": _sin_repetidos(xy), "kmeq": float(dm[t]) / 1000 * SENDERO_FACTOR, "nodo": o_["nodo"],
+            return {**_con_moja(xy, moja), "kmeq": float(dm[t]) / 1000 * SENDERO_FACTOR, "nodo": o_["nodo"],
                     "tid": o_["tid"], "via": o_["hid"]}
         dq, qq = geo["arbol"].query([(fj + 0.5) * self.dx, (fi + 0.5) * self.dx])
         qx_, qy_ = geo["P"][qq]                           # la punta se pega al camino, no al centro de la celda
         xy.append([round(float(qx_) / 1000, 4), round(float(qy_) / 1000, 4)])
-        return {"xy": _sin_repetidos(xy), "kmeq": float(dm[t]) / 1000 * SENDERO_FACTOR,
+        moja.append(0)
+        return {**_con_moja(xy, moja), "kmeq": float(dm[t]) / 1000 * SENDERO_FACTOR,
                 "nodo": int((fi // self.fc) * self.nxc + fj // self.fc), "tid": geo["T"][qq]}
 
     def _actualizar_senderos(self, limite=150):
@@ -592,7 +623,10 @@ class Fase5:
             L = np.r_[0.0, np.cumsum(np.hypot(np.diff(Q[:, 0]), np.diff(Q[:, 1])))]
             tot = max(L[-1], 1e-6)
             o = {"hid": k, "nodo": s["nodo"], "tid": s.get("tid")}
-            for q in range(1, len(Q)):                    # la casa misma no es punta para otros
+            mj = s.get("moja") or [0] * len(Q)
+            for q in range(1, len(Q)):                    # la casa misma no es punta para otros (ni el agua)
+                if q < len(mj) and mj[q]:
+                    continue
                 P.append(Q[q])
                 resta.append(float(s["kmeq"]) * (1 - L[q] / tot))
                 info.append(o)
@@ -616,29 +650,106 @@ class Fase5:
         ok = np.array([o["hid"] not in malos for o in otros["info"]], bool)
         return {"P": otros["P"][ok], "resta": otros["resta"][ok], "info": [o for o, b in zip(otros["info"], ok) if b]}
 
-    def senderos_xy(self):
-        """Los senderos como polilíneas [[x, y] km] (para el mapa 2D)."""
+    def _moja_sendero(self, s):
+        """La marca de agua de cada vértice del sendero (los de antes no la traen: se mira en el mapa)."""
+        xy = s.get("xy") or []
+        if "moja" in s and len(s["moja"]) == len(xy):
+            return s["moja"]
+        if not xy:
+            return []
+        Q = np.asarray(xy, float) * 1000
+        m = self._agua_canoa(Q[:, 0], Q[:, 1]).astype(int).tolist()
+        m[0] = m[-1] = 0
+        return m
+
+    def _agua_canoa(self, xs, ys):
+        """¿Los puntos [m] caen en agua que no se vadea (lago, mar o río de RIO_VADO_M o más)?"""
+        dov, W = self._orilla_vis()
+        ii = np.clip((np.asarray(ys, float) // self.dx).astype(int), 0, self.ny - 1)
+        jj = np.clip((np.asarray(xs, float) // self.dx).astype(int), 0, self.nx - 1)
+        return (dov[ii, jj] < 0.5) & (W[ii, jj] >= RIO_VADO_M)
+
+    def _senderos_todos(self):
         urb = getattr(self, "casa_urb", {})              # en el casco se camina por las calles
-        out = [s["xy"] for k, s in getattr(self, "senderos_h", {}).items() if s.get("xy") and len(s["xy"]) >= 2 and k not in urb]
-        return out + [s["xy"] for s in getattr(self, "senderos_o", {}).values() if s.get("xy") and len(s["xy"]) >= 2]
+        out = [s for k, s in getattr(self, "senderos_h", {}).items() if s.get("xy") and len(s["xy"]) >= 2 and k not in urb]
+        return out + [s for s in getattr(self, "senderos_o", {}).values() if s.get("xy") and len(s["xy"]) >= 2]
+
+    def _partes_sendero(self, s):
+        """(pedazos en tierra, cruces en canoa): el sendero llega a la orilla, el agua se cruza en canoa (de la última
+        tierra a la primera tierra del otro lado) y sigue."""
+        xy, m = s["xy"], self._moja_sendero(s)
+        if not any(m):
+            return [xy], []
+        piezas, cruces, cur, q = [], [], [xy[0]], 1
+        while q < len(xy):
+            if not m[q]:
+                cur.append(xy[q])
+                q += 1
+                continue
+            if len(cur) >= 2:
+                piezas.append(cur)
+            a = cur[-1]
+            while q < len(xy) and m[q]:
+                q += 1
+            if q < len(xy):
+                cruces.append([a, xy[q]])
+                cur = [xy[q]]
+                q += 1
+            else:
+                cur = []
+        if len(cur) >= 2:
+            piezas.append(cur)
+        return piezas, cruces
+
+    def senderos_xy(self):
+        """Los senderos como polilíneas [[x, y] km] (para el mapa 2D), cortados en el agua."""
+        out = []
+        for s in self._senderos_todos():
+            out += self._partes_sendero(s)[0]
+        return out
+
+    def senderos_canoa(self):
+        """Los cruces en canoa de los senderos: [[x0, y0], [x1, y1]] km, de orilla a orilla (sin repetir)."""
+        vistos, out = set(), []
+        for s in self._senderos_todos():
+            for a, b in self._partes_sendero(s)[1]:
+                k = (round(a[0], 3), round(a[1], 3), round(b[0], 3), round(b[1], 3))
+                if k in vistos or (k[2], k[3], k[0], k[1]) in vistos:
+                    continue
+                vistos.add(k)
+                out.append([a, b])
+        return out
 
     def senderos_vista(self):
-        """Los senderos de las casas, como tramos [x0, y0, x1, y1] km (los mismos que cobra la economía)."""
+        """Los senderos de las casas, como tramos [x0, y0, x1, y1] km (los mismos que cobra la economía), sin los
+        tramos que van por el agua (en canoa)."""
         out = []
-        urb = getattr(self, "casa_urb", {})
-        for k, s in getattr(self, "senderos_h", {}).items():
-            if k in urb:
-                continue
-            xy = s.get("xy")
-            if xy and len(xy) >= 2:
-                for a, b in zip(xy[:-1], xy[1:]):
-                    out.append([a[0], a[1], b[0], b[1]])
-        for s in getattr(self, "senderos_o", {}).values():   # minas y muelles
-            xy = s.get("xy")
-            if xy and len(xy) >= 2:
-                for a, b in zip(xy[:-1], xy[1:]):
+        for s in self._senderos_todos():
+            for pz in self._partes_sendero(s)[0]:
+                for a, b in zip(pz[:-1], pz[1:]):
                     out.append([a[0], a[1], b[0], b[1]])
         return out
+
+    def _migrar_senderos_canoa(self):
+        """Partidas de antes: los senderos que atravesaban agua que se ve se rehacen con el cruce en canoa."""
+        if getattr(self, "sendero_canoa_v", 0) >= 1:
+            return
+        self.sendero_canoa_v = 1
+        n = 0
+        for s in list(getattr(self, "senderos_h", {}).values()) + list(getattr(self, "senderos_o", {}).values()):
+            if not s.get("xy") or len(s["xy"]) < 2 or "moja" in s:
+                continue
+            Q = np.asarray(s["xy"], float) * 1000
+            L = np.hypot(*np.diff(Q, axis=0).T)
+            m = max(2, int(L.sum() // 4))                 # cada 4 m a lo largo del sendero
+            d = np.r_[0, np.cumsum(L)]
+            t = np.linspace(0, d[-1], m)
+            if self._agua_canoa(np.interp(t, d, Q[:, 0]), np.interp(t, d, Q[:, 1])).any():
+                s["sucio"] = True
+                s["ver"] = -1
+                n += 1
+        if n and hasattr(self, "_geo_red"):
+            self._actualizar_senderos(limite=10 ** 6)
 
     # ------------------------------------------------------------------ trabajo del convite
     def _capacidad(self, h):

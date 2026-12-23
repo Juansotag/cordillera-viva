@@ -52,6 +52,7 @@ SIEMBRA_MESES = {2, 3, 8, 9}                       # se siembra al empezar las l
 # de casas y lotes, y el resto del borde es territorio habitable como cualquier otro. La puerta va un poco adentro.
 BORDE_M = 20.0
 PUERTA_ADENTRO_M = 100.0
+RADIO_FUNDADORES_KM = (0.6, 1.0, 1.6, 2.5)           # las familias de la semana 0 se quedan a esto de la puerta
 # Pueblos: junto a cada puerta (estación, parada, puerto) nace un caserío que no se muere; y una parte de las familias
 # con finca vive en el casco del pueblo más cercano si su finca les queda a pie.
 CASCO_FRAC = 0.25               # fracción de las familias de la comarca de un pueblo que quiere vivir en el casco
@@ -199,6 +200,7 @@ class Partida(T10.FichasSociedad, T10.Fase10, T9.Fase9, T8.Fase8, T7.Fase7, T6.F
         self._init_fase7()
         self._init_fase8()
         self._puertas_iniciales()
+        self.puerto_auto_v = 1
         self._recalcular_transporte()
         if hasattr(self, "_pedir_acceso"):              # la vía que une la puerta con el mundo de afuera
             self._pedir_acceso()
@@ -422,6 +424,17 @@ class Partida(T10.FichasSociedad, T10.Fase10, T9.Fase9, T8.Fase8, T7.Fase7, T6.F
             i = int(np.clip(float(py) * 1000 / self.dx, 0, self.ny - 1))
             j = int(np.clip(float(px) * 1000 / self.dx, 0, self.nx - 1))
             i, j = self._tierra_cerca(i, j)
+            # en 'auto' (o 'puerto'), junto a agua navegable que sale del mapa la puerta es un puerto en la orilla
+            if str(self.form.get("tipo_puerta", "auto")) in ("auto", "puerto") and hasattr(self, "_puerto_junto"):
+                pj = self._puerto_junto(i, j)
+                if pj is not None:
+                    i, j, tipo, E = pj
+                    nom = self._nombre_lugar(i, j, puerta=True)
+                    self.puertas.append({"id": 0, "i": int(i), "j": int(j), "x": (j + 0.5) * self.dx / 1000,
+                                         "y": (i + 0.5) * self.dx / 1000, "tipo": tipo,
+                                         "nombre": f"{T7.TIPOS_PUERTA[tipo]} de {nom}", "lugar": nom, "E": float(E)})
+                    self.puerto_auto_v = 1
+                    return
         else:
             borde = np.zeros(self.z.shape, bool)
             borde[[0, -1], :] = True
@@ -619,7 +632,15 @@ class Partida(T10.FichasSociedad, T10.Fase10, T9.Fase9, T8.Fase8, T7.Fase7, T6.F
         h.mulas = int(self.rng.random() < 0.4)
         h.despensa = {"maiz": 120.0 + 25 * len(h.miembros), "frijol": 30.0, "panela": 10.0}
         p = self.puertas[0]
-        casa = self._buscar_sitio(p["i"] * self.nx + p["j"], radio_km=None)
+        casa = None
+        if inicial:
+            # las primeras familias se quedan juntas cerca de la puerta, para ayudarse (a 1 km; si no hay tierra, más allá)
+            for r_ in RADIO_FUNDADORES_KM:
+                casa = self._buscar_sitio(p["i"] * self.nx + p["j"], radio_km=r_, cerca_de=p["i"] * self.nx + p["j"])
+                if casa is not None:
+                    break
+        if casa is None:
+            casa = self._buscar_sitio(p["i"] * self.nx + p["j"], radio_km=None)
         if casa is None:
             self._se_va(h, "no encontró tierra")
             return None

@@ -231,7 +231,7 @@ window.SERV_MAPA = SERV_MAPA;
     if (!window.PARTIDA3D) window.RED_MAPA = RED;                 // la red del mapa queda guardada aparte
     window.PARTIDA3D = { mid: TER.mid, pid: TER.pid, casas: d.casas, servicios: d.servicios, pueblos: d.pueblos, semana: d.semana, nombre: d.nombre, anio: d.anio,
                          animales: d.animales, especies: d.especies, edificios: d.edificios || [], calles: d.calles || [],
-                         plazas: d.plazas || [], reses: d.reses || [], canales: d.canales || [], senderos: d.senderos || [],
+                         plazas: d.plazas || [], reses: d.reses || [], canales: d.canales || [], senderos: d.senderos || [], canoas: d.canoas || [],
                          obras: d.obras || [], bancos: d.bancos || [], tiendas: d.tiendas || [] };
     {                                                             // el uso del suelo, para el minimapa de primera persona
       const P3 = window.PARTIDA3D, im = new Image();
@@ -298,6 +298,8 @@ window.SERV_MAPA = SERV_MAPA;
     if (cam.length) {
       cam.push(`<span title="Lo abren los vecinos con jornales; se ve punteado hasta que lo terminan"><i style="height:0;width:16px;border-radius:0;border-top:2px dotted rgba(30,43,47,.75);background:none"></i>Trocha en obra</span>`);
       cam.push(`<span title="De cada casa, mina o muelle al camino más cercano"><i style="height:0;width:16px;border-radius:0;border-top:2px dashed #7a5230;background:none"></i>Sendero</span>`);
+      if (TER.estado && TER.estado.f2 && (TER.estado.f2.canoas || []).length)
+        cam.push(`<span title="El sendero llega a la orilla y el agua (lago, mar o río de 8 m o más) se cruza en canoa"><i style="height:0;width:16px;border-radius:0;border-top:2px dotted #3d78b0;background:none"></i>Cruce en canoa</span>`);
     }
     const f2 = TER.estado && TER.estado.f2, ic = (tipo, txt, chico) => {
       const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d"); iconoMapa(g, tipo, 16, 16, 11, chico);
@@ -424,6 +426,14 @@ window.SERV_MAPA = SERV_MAPA;
           g.setLineDash([4, 3]); g.strokeStyle = "#7a5230"; g.lineWidth = 1.6; trazo(); g.setLineDash([]);
         } else {
           g.setLineDash([]); g.strokeStyle = "rgba(122, 82, 48, .85)"; g.lineWidth = Math.max(0.8, Math.min(1.4, v.s / 300)); trazo();
+        }
+        // cruces en canoa: el sendero llega a la orilla y sigue del otro lado; sobre el agua, una línea punteada
+        // clara con una pinta en cada orilla (donde se embarca)
+        if (f2.canoas && f2.canoas.length) {
+          g.setLineDash([2, 3]); g.strokeStyle = "rgba(190, 228, 255, .95)"; g.lineWidth = v.s > 450 ? 1.6 : 1.0;
+          g.beginPath(); for (const [[xa, ya], [xb, yb]] of f2.canoas) { const [X1, Y1] = P(xa, ya), [X2, Y2] = P(xb, yb); g.moveTo(X1, Y1); g.lineTo(X2, Y2); } g.stroke();
+          g.setLineDash([]);
+          if (v.s > 250) { g.fillStyle = "#7a5230"; for (const c of f2.canoas) for (const [x, y] of c) { const [X, Y] = P(x, y); g.beginPath(); g.arc(X, Y, v.s > 450 ? 2.4 : 1.6, 0, 7); g.fill(); } }
         }
       }
       if (hayTrazos) g.globalAlpha = 0.35;               // (partidas viejas) la rejilla queda tenue debajo de los caminos
