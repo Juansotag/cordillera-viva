@@ -131,6 +131,13 @@ class Fase10:
     def _migrar_fase10(self):
         if getattr(self, "sociedad_v", 0) < 1:
             self._init_fase10()
+        self._migrar_sedes()
+        if getattr(self, "politica_v", 0) < 1:           # las noticias de elecciones, partidos y censura pasan a Política
+            self.politica_v = 1
+            for n in self.noticias:
+                if n.get("tipo") == "estado" and str(n.get("texto", "")).startswith(
+                        ("Elecciones", "Nace el", "El concejo saca", "Arranca la campaña")):
+                    n["tipo"] = "politica"
         if getattr(self, "celibato_v", 0) < 1:           # un cura que se había casado deja el sacerdocio (y la parroquia)
             for p in range(len(self.p_titulo)):
                 if self.p_titulo[p] == "sacerdote" and self.p_vivo[p] and self.p_pareja[p] >= 0:
@@ -576,6 +583,75 @@ class Fase10:
         mejor = min(sedes, key=lambda s: (s["i"] - hi) ** 2 + (s["j"] - hj) ** 2)
         return mejor, math.hypot(mejor["i"] - hi, mejor["j"] - hj) * self.dx / 1000
 
+    def _sede_con_cupo(self, h, sedes, cupo):
+        """La sede más cercana que todavía tiene cupo (alumnos < cupo por curso × aulas); si todas están llenas, o la que
+        tiene cupo queda a más de 1 km más lejos que la más cercana, la más cercana."""
+        if h.casa < 0 or not sedes:
+            return None, 99.0
+        hi, hj = divmod(h.casa, self.nx)
+        orden = sorted(sedes, key=lambda s: (s["i"] - hi) ** 2 + (s["j"] - hj) ** 2)
+        d0 = math.hypot(orden[0]["i"] - hi, orden[0]["j"] - hj) * self.dx / 1000
+        cap = self._cupo_curso()
+        for s in orden:
+            d = math.hypot(s["i"] - hi, s["j"] - hj) * self.dx / 1000
+            if d > d0 + 1.0:
+                break
+            if len(cupo.get(s["sid"], [])) < cap * s.get("aulas", AULAS_INI):
+                return s, d
+        return orden[0], d0
+
+    def _sitio_sede(self, s, sep_km=0.3, radio_km=1.5):
+        """Dónde va una sede nueva: tierra libre y plana (no calle, plaza, vía, casa ni agua), a más de sep_km de toda
+        otra escuela y lo más cerca posible del pueblo (o de la sede llena)."""
+        a = next((a for a in self.asentamientos if a["id"] == s.get("asent")), None)
+        ci, cj = (a["i"], a["j"]) if a else (s["i"], s["j"])
+        r = int(radio_km * 1000 / self.dx)
+        i0, i1, j0, j1 = max(0, ci - r), min(self.ny, ci + r + 1), max(0, cj - r), min(self.nx, cj + r + 1)
+        from territorio import ES_LIBRE
+        ok = ES_LIBRE[self.uso[i0:i1, j0:j1]] & (self.lote_de[i0:i1, j0:j1] == -1) & (self.pend[i0:i1, j0:j1] < 0.3)
+        ok &= self._interior(i0, i1, j0, j1) & ~np.asarray(self.agua[i0:i1, j0:j1], bool)
+        for m in ("calle_mask", "plaza_mask", "via_mask"):
+            if hasattr(self, m):
+                ok &= ~np.asarray(getattr(self, m)[i0:i1, j0:j1], bool)
+        if hasattr(self, "_orilla_vis"):
+            ok &= self._orilla_vis()[0][i0:i1, j0:j1] >= 15
+        yy, xx = np.mgrid[i0:i1, j0:j1]
+        for o in self._sedes():
+            ok &= np.hypot(yy - o["i"], xx - o["j"]) * self.dx / 1000 >= sep_km
+        if not ok.any():
+            return None
+        d = np.where(ok, np.hypot(yy - ci, xx - cj), np.inf)
+        q = int(np.argmin(d))
+        return int(yy.ravel()[q]), int(xx.ravel()[q])
+
+    def _migrar_sedes(self):
+        """Partidas de antes: cada año se abría una sede nueva en la misma celda de la escuela llena (y como todos se
+        matriculaban en la primera, la siguiente también se llenaba). Las sedes repetidas sin alumnos se cierran y las
+        que tienen alumnos se llevan a un sitio propio."""
+        if getattr(self, "sedes_v", 0) >= 1:
+            return
+        self.sedes_v = 1
+        cuenta = {}
+        for p in range(len(self.p_sede)):
+            if self.p_vivo[p] and self.p_sede[p] is not None and self.p_sede[p] >= 0:
+                cuenta[self.p_sede[p]] = cuenta.get(self.p_sede[p], 0) + 1
+        vistos = set()
+        for s in sorted(self._sedes(), key=lambda s: (s.get("sede", 1), s.get("semana", 0))):
+            k = (s["i"], s["j"])
+            if k not in vistos:
+                vistos.add(k)
+                continue
+            if cuenta.get(s.get("sid"), 0) == 0:
+                self._cerrar_servicio(s)
+                continue
+            sit = self._sitio_sede(s)
+            if sit is None:
+                self._cerrar_servicio(s)
+                continue
+            s["i"], s["j"] = sit
+            vistos.add(sit)
+        self.cerrados = {k: v for k, v in getattr(self, "cerrados", {}).items() if k[0] != "escuela"}
+
     def _anio_escolar(self):
         """Fin de un año escolar y comienzo del siguiente: se promueve o se repite; se gradúan los bachilleres; cada
         familia decide si matricula a sus niños; se arman los cursos y se piden los profesores."""
@@ -617,7 +693,7 @@ class Fase10:
         for h in self.hogares.values():
             if not h.vivo or h.casa < 0:
                 continue
-            s, d = self._sede_cerca(h, sedes)
+            s, d = self._sede_con_cupo(h, sedes, cupo)
             for p in h.miembros:
                 if not self.p_vivo[p]:
                     continue
@@ -646,8 +722,12 @@ class Fase10:
         for s in list(sedes):
             alumnos = cupo.get(s["sid"], [])
             if len(alumnos) > self._cupo_curso() * s["aulas"]:
+                her = [o for o in self._sedes() if o is not s and o.get("asent") == s.get("asent") and o.get("aulas", AULAS_INI) < AULAS_MAX]
                 if s["aulas"] < AULAS_MAX:
                     self._ampliar_sede(s, len(alumnos))
+                elif her:                              # antes de abrir otra, se amplía una sede del mismo pueblo que no
+                    o = min(her, key=lambda o: o.get("aulas", AULAS_INI))   # esté completa (el año que viene se reparten)
+                    self._ampliar_sede(o, len(cupo.get(o["sid"], [])) + len(alumnos) - self._cupo_curso() * s["aulas"])
                 else:
                     nueva = self._nueva_sede(s)
                     if nueva is not None:              # la mitad más joven se pasa a la sede nueva
@@ -714,10 +794,10 @@ class Fase10:
                                 f"para {n} alumnos.", *self._xy_serv(s))
 
     def _nueva_sede(self, s):
-        cel = self._buscar_sitio(s["i"] * self.nx + s["j"], radio_km=0.8, cerca_de=s["i"] * self.nx + s["j"])
-        if cel is None:
+        sit = self._sitio_sede(s)
+        if sit is None:
             return None
-        i, j = divmod(int(cel), self.nx)
+        i, j = sit
         self.uso[max(0, i - 1):i + 2, max(0, j - 1):j + 2] = np.where(
             np.isin(self.uso[max(0, i - 1):i + 2, max(0, j - 1):j + 2], (0, 1, 2, 3)), 6, self.uso[max(0, i - 1):i + 2, max(0, j - 1):j + 2])
         nueva = {"tipo": "escuela", "asent": s.get("asent"), "semana": self.semana, "i": i, "j": j, "aulas": AULAS_INI,
@@ -1185,13 +1265,70 @@ class Fase10:
         self.gob = {"partido": gana, "alcalde": int(alcalde), "concejo": concejo, "activos": activos, "historial": hist[-12:],
                     "proxima": self.semana + PERIODO_SEM, "funcionarios": f_prev, "ultima": res}
         for k in nuevos:
-            self._noticia("estado", f"Nace el {NOMBRE_PARTIDO[k]}: lo apoya el {100 * pref.get(k, 0) / tot:.0f} % de los adultos.")
-        txt = ", ".join(f"{NOMBRE_PARTIDO[k].split(' ', 1)[1] if ' ' in NOMBRE_PARTIDO[k] else k} {100 * v / votantes:.0f} %"
-                        for k, v in sorted(votos.items(), key=lambda kv: -kv[1]))
+            self._noticia("politica", f"Nace el {NOMBRE_PARTIDO[k]}: lo apoya el {100 * pref.get(k, 0) / tot:.0f} % de los adultos.")
+        for k in previos:
+            if k not in activos:
+                self._noticia("politica", f"El {NOMBRE_PARTIDO[k]} no se presenta: ya casi nadie lo prefiere "
+                                          f"({100 * pref.get(k, 0) / tot:.0f} % de los adultos).")
+        corto = lambda k: NOMBRE_PARTIDO[k].split(' ', 1)[1] if ' ' in NOMBRE_PARTIDO[k] else k
+        txt = ", ".join(f"{corto(k)} {100 * v / votantes:.0f} %" for k, v in sorted(votos.items(), key=lambda kv: -kv[1]))
         x, y = self._xy_serv(alc) if alc is not None else (None, None)
-        self._noticia("estado", f"{'Elecciones' if motivo == 'periodo' else 'Elecciones anticipadas'}: {self.p_nombre[alcalde]} "
-                                f"({NOMBRE_PARTIDO[gana]}) es el nuevo alcalde de {M['nombre']}. Votos: {txt}. Votó el "
-                                f"{100 * votantes / len(adultos):.0f} %. Concejo de {n_c}.", x, y)
+        el_nuevo = "la nueva alcaldesa" if self.p_sexo[alcalde] == 1 else "el nuevo alcalde"
+        self._noticia("politica", f"{'Elecciones' if motivo == 'periodo' else 'Elecciones anticipadas'}: {self.p_nombre[alcalde]} "
+                                  f"({NOMBRE_PARTIDO[gana]}) es {el_nuevo} de {M['nombre']}. Votos: {txt}. Votó el "
+                                  f"{100 * votantes / len(adultos):.0f} %. Concejo de {n_c}.", x, y)
+        self._noticias_eleccion(res, hist[:-1], corto, x, y)
+
+    def _noticias_eleccion(self, res, antes, corto, x, y):
+        """Lo que deja cada elección, además del ganador: si el partido repite o cambia, el margen, el nuevo concejo y
+        cómo votó cada pueblo (y el campo)."""
+        votos, gana, tot = res["votos"], res["partido"], max(1, res["votantes"])
+        orden = sorted(votos, key=lambda k: -votos[k])
+        seguidas = 1
+        for h_ in reversed(antes):
+            if h_.get("partido") != gana:
+                break
+            seguidas += 1
+        margen = 100 * (votos[orden[0]] - (votos[orden[1]] if len(orden) > 1 else 0)) / tot
+        if antes and antes[-1].get("partido") != gana:
+            self._noticia("politica", f"Cambio de gobierno: el {NOMBRE_PARTIDO[gana]} le quita la alcaldía al "
+                                      f"{NOMBRE_PARTIDO[antes[-1]['partido']]}.", x, y)
+        elif seguidas >= 2:
+            self._noticia("politica", f"El {NOMBRE_PARTIDO[gana]} gana por {['', '', 'segunda', 'tercera', 'cuarta', 'quinta'][seguidas] if seguidas <= 5 else str(seguidas) + 'ª'}"
+                                      f" vez seguida.", x, y)
+        if len(orden) > 1 and margen < 3:
+            self._noticia("politica", f"Elección reñida: el {corto(orden[0])} le saca al {corto(orden[1])} apenas "
+                                      f"{votos[orden[0]] - votos[orden[1]]} voto{'' if votos[orden[0]] - votos[orden[1]] == 1 else 's'} "
+                                      f"({f'{margen:.1f}'.replace('.', ',')} puntos).", x, y)
+        sil = res.get("sillas", {})
+        plural = {"Conservador": "conservadores", "Liberal": "liberales"}
+        partes = [f"{v} {corto(k).lower() if v == 1 else plural.get(corto(k), corto(k).lower() + 's')}"
+                  for k, v in sorted(sil.items(), key=lambda kv: -kv[1]) if v]
+        if partes:
+            n_c = sum(sil.values())
+            mayoria = next((k for k, v in sil.items() if 2 * v > n_c), None)
+            alc_ = "la alcaldesa" if self.p_sexo[res["alcalde"]] == 1 else "el alcalde"
+            cola = (f"el {corto(mayoria)} tiene mayoría" if mayoria == gana else
+                    f"{alc_} gobierna con el concejo en contra (mayoría del {corto(mayoria)})" if mayoria else
+                    f"nadie tiene mayoría: {alc_} tendrá que negociar")
+            self._noticia("politica", f"El nuevo concejo: {', '.join(partes)}; {cola}.", x, y)
+        # cómo votó cada pueblo (con el mapa de esta elección)
+        try:
+            V = self.votos_mapa(-1)
+        except Exception:
+            V = None
+        if V and len(V.get("pueblos", [])) >= 2:
+            trozos = []
+            for pu in sorted(V["pueblos"], key=lambda q: -sum(q["votos"].values())):
+                n = sum(pu["votos"].values())
+                if n < 5:
+                    continue
+                kg = max(pu["votos"], key=pu["votos"].get)
+                trozos.append(f"{pu['nombre']}, {corto(kg)} ({100 * pu['votos'][kg] / n:.0f} %)")
+            if len(trozos) >= 2:
+                distintos = len({t.split(', ')[1].split(' (')[0] for t in trozos})
+                self._noticia("politica", f"Así votaron los pueblos: {'; '.join(trozos)}."
+                                          + (" El territorio está partido." if distintos >= 2 else ""), x, y)
 
     def _gobierno_mes(self):
         M = self.municipio
@@ -1200,9 +1337,23 @@ class Fase10:
         if self.gob is None or self.semana >= self.gob.get("proxima", 0):
             self._elecciones("periodo")
             return
+        # dos meses antes, la campaña
+        g = self.gob
+        if 0 < g.get("proxima", 0) - self.semana <= 9 and g.get("campana") != g.get("proxima"):
+            g["campana"] = g["proxima"]
+            act = [k for k in g.get("activos", [])]
+            if act:
+                quien = self.p_nombre[g["alcalde"]] if g.get("alcalde", -1) >= 0 else "el alcalde"
+                self._noticia("politica", f"Arranca la campaña para la alcaldía de {M['nombre']}: se presentan "
+                                          f"{len(act)} partidos ({', '.join(NOMBRE_PARTIDO[k] for k in act)}). El "
+                                          f"{NOMBRE_PARTIDO[g['partido']]}, de {quien}, defiende su gestión.")
         # el alcalde se murió, se fue o está preso: elecciones anticipadas
         a = self.gob.get("alcalde", -1)
         if a >= 0 and (not self.p_vivo[a] or self.p_preso[a] > self.semana):
+            if g.get("vacante_avisada") != a:
+                g["vacante_avisada"] = a
+                por = "muere" if not self.p_vivo[a] else "cae preso"
+                self._noticia("politica", f"El alcalde {self.p_nombre[a]} {por}: habrá elecciones anticipadas en {M['nombre']}.")
             self._elecciones("vacante")
             return
         # concejales que ya no están
@@ -1426,7 +1577,7 @@ class Fase10:
         si = sum(1 for _, k in g["concejo"] if k != g["partido"] and self.rng.random() < pr)
         if si * 4 >= 3 * len(g["concejo"]) and len(g["concejo"]) >= 3:
             M = self.municipio
-            self._noticia("estado", f"El concejo saca al alcalde {self.p_nombre[g['alcalde']]}: {si} de {len(g['concejo'])} "
+            self._noticia("politica", f"El concejo saca al alcalde {self.p_nombre[g['alcalde']]}: {si} de {len(g['concejo'])} "
                                     f"concejales votan la censura. Habrá elecciones.")
             self._elecciones("censura")
 

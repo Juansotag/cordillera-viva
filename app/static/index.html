@@ -980,7 +980,7 @@ dialog .acciones { justify-content: flex-end; }
 
       <h2 id="g-pob-puerta">La puerta, el borde y la frontera</h2>
       <p>Toda la gente y todo lo que se compra afuera entra por la <b>puerta</b>. Hay cinco clases: <b>parada de mulas</b>, <b>terminal terrestre</b> (buses y camiones), <b>estación del tren</b>, <b>puerto marítimo</b> y <b>puerto fluvial</b>. Al crear la partida se puede escoger la clase, o dejar que el simulador ponga la puerta en la mejor salida del mapa (ver «Infraestructura a fondo: salidas, puertos y navegación»): un puerto si el mar o un río navegable salen del mapa, o la tierra del borde más baja y plana. Si se marca la puerta a mano con la clase en «automática» (o «puerto») y el punto queda a menos de 300 m de agua navegable para champán o vapor que sale del mapa, la puerta es un puerto en esa orilla (fluvial, o marítimo si es el mar). Las puertas de tierra van a unos 100 m del borde, en tierra firme; los puertos, en la orilla. En las partidas de antes, una parada de mulas marcada así junto a un río navegable gana su puerto fluvial al abrir la partida (la parada sigue, para las mulas). Junto a cada puerta nace desde el comienzo un caserío con tiendas, bodegas y posada, que no desaparece aunque tenga poca gente.</p>
-      <p><b>Puertos y muelles en la orilla que se ve.</b> Un río se guarda como una línea de celdas de 10 m, pero se dibuja con su ancho real, así que la celda junto a esa línea queda, en un río ancho, en mitad del agua. Por eso un puerto, un muelle o un embarcadero va en la tierra firme más cercana a entre 4 y 16 m del agua que se ve, del lado del agua navegable (no de un arroyo vecino) y poco empinada; de ahí sale el muelle hacia el agua. Un puerto no queda suelto: cuando se abre pide su camino hasta la red (si la red está a menos de 100 m, un tramo derecho que queda abierto de una vez), y cada año, si ningún camino le llega a 40 m, lo vuelve a pedir. En las partidas de antes, los puertos, muelles y embarcaderos que estaban en el agua se corren a la orilla al abrir la partida, con su caserío si todavía no tiene plano.</p>
+      <p><b>Puertos y muelles en la orilla que se ve.</b> Un río se guarda como una línea de celdas de 10 m, pero se dibuja con su ancho real, así que la celda junto a esa línea queda, en un río ancho, en mitad del agua. Por eso un puerto, un muelle o un embarcadero va en la tierra firme más cercana a entre 4 y 16 m del agua que se ve, del lado del agua navegable (no de un arroyo vecino) y poco empinada; de ahí sale el muelle hacia el agua. En 3D la bodega del puerto (y la del muelle municipal) se pone en el sitio más plano y seco junto al muelle que no caiga sobre una calle, una vía, una plaza ni una casa; si no hay ninguno, el puerto se dibuja sin bodega antes que encima de la calle. Un puerto no queda suelto: cuando se abre pide su camino hasta la red (si la red está a menos de 100 m, un tramo derecho que queda abierto de una vez), y cada año, si ningún camino le llega a 40 m, lo vuelve a pedir. En las partidas de antes, los puertos, muelles y embarcaderos que estaban en el agua se corren a la orilla al abrir la partida, con su caserío si todavía no tiene plano.</p>
       <p>La puerta no es un punto aislado: una <b>vía de acceso</b> la une con el mundo de afuera desde el comienzo. Con parada de mulas es un camino de herradura; con terminal, una carretera; con estación, un ferrocarril. Va de la puerta al borde del mapa, por el punto del borde más cercano que no sea un despeñadero. Al puerto se llega por el agua, sin vía. La traza el mismo buscador de rutas que los demás caminos, queda abierta de una vez y la mantiene la Nación, así que no se deteriora ni le cuesta al municipio. Cada puerta tiene su edificio en la vista 3D.</p>
       <p>El relieve puede caer en despeñadero junto al borde del mapa, así que se reserva una franja de solo 20 m (una o dos celdas) donde no se construye. Lo empinado ya lo descartan los filtros de pendiente de casas y lotes.</p>
       <p>La <b>frontera</b> es la fracción de tierra todavía libre (monte, rastrojo o terreno abierto, sin dueño) donde algo se puede sembrar o poner potrero: una celda cuenta solo si algún cultivo o el pasto tiene ahí una aptitud mayor que 0,15. El páramo helado o la roca no son frontera aunque estén vacíos.</p>
@@ -1127,9 +1127,11 @@ dialog .acciones { justify-content: flex-end; }
       <p>Cada mes se llenan las vacantes, primero las más urgentes (médico, capitán, director, profesor...). Se contrata a alguien del territorio que cumpla el requisito, viva a menos de 8 km y gane más con el sueldo que con su tierra: un adulto gana en su finca el sueldo de referencia por 0,9 más 0,4 por cada hectárea que le toca, hasta tres. Entre los que sirven, el más cercano. Si no hay nadie y el puesto lo permite (profesor, director, cajero; médico, capitán y cura siempre), llega alguien de afuera con su familia (35 % de probabilidad cada mes, 60 % para los que solo vienen de afuera) y busca casa cerca. Quien tiene un puesto deja de trabajar su tierra. El que lleva tres meses sin sueldo renuncia. Se contrata entre los 18 y los 62 años, y la <b>jubilación es obligatoria</b> a los 65 (el cura, a los 75; el alcalde, que es elegido, no se jubila). El jubilado deja la vacante y, si estuvo al menos 5 años en el puesto, recibe de la Nación una pensión mensual del 65 % de su sueldo con 20 años de servicio, proporcional si fueron menos (con 10 años, el 32,5 %). La pensión no sale del tesoro municipal, sube con el sueldo de referencia cada año y aparece en la ficha de la persona. Cuando faltan profesores o enfermeros, o los que hay vinieron de afuera, algunos bachilleres de 17 a 32 años del territorio empiezan a estudiar: dos años para normalista y año y medio para enfermería (mientras tanto trabajan el 30 % en el campo).</p>
       <h3>La escuela</h3>
       <ol>
-        <li><b>Matrícula.</b> Cada febrero, cada familia decide si manda a sus niños de 6 a 17 años sin bachillerato a la sede más cercana, si queda a menos de 3 km. La probabilidad es de 97 %, menos 35 puntos por cada unidad de bienestar por debajo de 0,5, menos 4 puntos por cada año de atraso (edad menos grados menos 7), menos 8 puntos por cada km por encima de 1,5 y menos 15 puntos desde los 16 años. Un niño de 11 años o más que nunca estudió empieza solo con 30 %. Así, casi todos van, salvo los muy pobres, los lejos y los grandes atrasados.</li>
+        <li><b>Matrícula.</b> Cada febrero, cada familia decide si manda a sus niños de 6 a 17 años sin bachillerato a la sede más cercana que todavía tenga cupo (alumnos por debajo de 30 por aula, o del tope que fije el municipio), si queda a menos de 3 km; si la más cercana está llena, va a la siguiente con cupo que quede a menos de 1 km más lejos, y si todas están llenas, a la más cercana. La probabilidad es de 97 %, menos 35 puntos por cada unidad de bienestar por debajo de 0,5, menos 4 puntos por cada año de atraso (edad menos grados menos 7), menos 8 puntos por cada km por encima de 1,5 y menos 15 puntos desde los 16 años. Un niño de 11 años o más que nunca estudió empieza solo con 30 %. Así, casi todos van, salvo los muy pobres, los lejos y los grandes atrasados.</li>
         <li><b>Cursos.</b> Se cuentan los alumnos de cada grado. Un grado con 12 o más tiene su curso; si no, se junta con el siguiente (multigrado) hasta llegar a 12, y lo que sobre al final se pega al último curso. Un curso de más del tope (30 por norma; hasta 60 si el municipio recorta) se parte en partes iguales. Cada curso pide un profesor. Las sedes de 4 cursos o más piden un director; en las más chicas uno de los profesores hace de director (escuela unitaria).</li>
-        <li><b>Aulas y sedes.</b> Cada sede empieza con 3 aulas de 30. Si los alumnos no caben, se amplía en 3 aulas (hasta 9). Si ya tiene 9, se abre otra sede cerca y la mitad más pequeña se pasa allá.</li>
+        <li><b>Aulas y sedes.</b> Cada sede empieza con 3 aulas de 30. Si los alumnos no caben, se amplía en 3 aulas (hasta 9). Si ya tiene 9 y otra sede del mismo pueblo no está completa, se amplía esa (el año siguiente los alumnos se reparten por cupo). Solo si todas tienen 9 se abre otra sede y la mitad más pequeña se pasa allá. La sede nueva va en su propio sitio: tierra libre y plana (no calle, plaza, vía, casa ni agua), a más de 300 m de cualquier otra escuela y lo más cerca posible del pueblo.
+          <br>En 3D la escuela crece con sus aulas: con 3, un bloque de un piso; con 6, dos pisos con corredor, baranda y escalera; con 9, un bloque más largo de dos pisos y un ala de un piso hacia el fondo del lote. Cada sede se ve como su propio edificio.
+          <br>En las partidas de antes, cada año se abría una sede nueva en la misma celda de la escuela llena (todos los alumnos se matriculaban en la primera, así que la siguiente también se llenaba) y quedaban decenas de sedes una encima de otra. Al abrir la partida, las sedes repetidas sin alumnos se cierran y las que tienen alumnos se llevan a un sitio propio.</li>
         <li><b>Año escolar.</b> Mientras estudian, los niños trabajan el 30 % en el campo. Al final del año, cada alumno repite con una probabilidad de 3 %, más 20 puntos por el hambre de su casa (de 0 a 1), más 12 puntos por su mala salud y más 45 puntos por la parte del año en que su curso no tuvo profesor. Todo eso se multiplica por el <b>hacinamiento</b>: el tamaño promedio de los cursos de su sede sobre 30 (con 45 por curso, 1,5 veces; con 60, el doble), hasta 90 %. Si pasa, suma un grado. Al aprobar el grado 11 es <b>bachiller</b>: el requisito de todos los puestos de contrato.</li>
       </ol>
       <h3>Salud, policía e iglesia</h3>
@@ -1155,6 +1157,7 @@ dialog .acciones { justify-content: flex-end; }
       </ul>
       <p>Un partido existe si al menos el 8 % de los adultos lo prefiere (o el 4 %, si ya existía); siempre hay al menos dos. Cada partido lleva como candidato a su adulto de más prestigio sin antecedentes: escolaridad, riqueza de su casa, edad entre 30 y 65 y tener un puesto. Votan los adultos con una probabilidad de 45 %, más 35 puntos por su escolaridad (bachiller), más 10 si viven en el casco. Cada uno vota por el partido que más le conviene, con algo de azar. Gana la alcaldía el candidato del partido con más votos. El concejo tiene 3 concejales más uno por cada 100 adultos, hasta 21, repartidos por la cifra repartidora (D'Hondt). Los concejales no tienen sueldo y siguen con su trabajo. Hay elecciones cada 4 años, y antes si el alcalde muere, se va o cae preso.</p>
       <p><b>Quién votó a qué.</b> En cada elección se guarda el voto de cada adulto (o que no votó) y, por casa, cuántos votaron por cada partido. La ficha de una persona muestra por quién votó en cada una de las últimas seis elecciones, y la de una familia el voto de cada miembro en la última. En el mapa del Poblamiento, la capa <b>Votos</b> pinta cada casa del color del partido por el que más votaron sus adultos (gris: nadie votó) y pone sobre cada pueblo un anillo con la parte de cada partido y el porcentaje del que ganó allí; el recuadro muestra el resultado general, el de cada pueblo y el del campo, y la participación. Con el selector se ve cualquier elección del historial; las de antes de este cambio solo traen los totales, sin mapa.</p>
+      <p><b>Noticias políticas.</b> Tienen su propio filtro, <b>Política</b> (las del presupuesto del concejo siguen en Municipio). Dos meses antes de cada elección arranca la campaña: qué partidos se presentan y quién defiende su gestión. Cada elección deja, además del ganador: si hay cambio de gobierno o el partido repite (y cuántas veces seguidas), si fue reñida (menos de 3 puntos entre los dos primeros), cómo queda el concejo y si el alcalde tiene mayoría, gobierna con el concejo en contra o tiene que negociar, y cómo votó cada pueblo y el campo. También salen el nacimiento de un partido, el partido que deja de presentarse porque ya casi nadie lo prefiere (menos del 4 % de los adultos), la muerte o la cárcel del alcalde que obliga a elecciones anticipadas y la censura del concejo. En las partidas de antes, las noticias de elecciones, partidos y censura pasan a este filtro.</p>
       <p><b>Presupuesto.</b> Cada febrero el concejo mira lo recaudado el año anterior, las transferencias de la Nación y el 30 % del tesoro, contra la nómina, el mantenimiento y las cuotas de la deuda:</p>
       <ul>
         <li><b>Quién paga.</b> Todos los sueldos públicos salen del tesoro del municipio (antes de que exista el municipio, los paga la Nación directamente). La policía, el alcalde, los funcionarios, el mantenimiento de caminos y edificios y la deuda los pone el municipio entero. La educación y la salud las comparte con la Nación. El tren y los accesos de afuera los mantiene la Nación.</li>
@@ -6434,9 +6437,9 @@ function geometriaCasas() {
     const d = (5.6 - (FONDO_ED[e.tipo] || 4)) / 1000, x = e.x + e.fx * d, y = e.y + e.fy * d;
     // el templo tiene la torre y la puerta en su extremo (-a); los demás, la fachada a lo largo (-b)
     const templo = e.tipo === "iglesia" || e.tipo === "capilla";
-    edificio(e.tipo, x, y, templo ? Math.atan2(e.fy, -e.fx) : Math.atan2(e.fx, e.fy), id);
+    edificio(e.tipo, x, y, templo ? Math.atan2(e.fy, -e.fx) : Math.atan2(e.fx, e.fy), id, e);
   }
-  function edificio(tipo, x, y, ang, id) {
+  function edificio(tipo, x, y, ang, id, e = {}) {
     const M = marco(x, y, ang), r = q_ => h01(id + 977, q_);
     const BLANCO = [0.95, 0.95, 0.93], BASE = [0.55, 0.53, 0.50];
     if (tipo === "iglesia" || tipo === "capilla") {
@@ -6454,11 +6457,28 @@ function geometriaCasas() {
       return;
     }
     if (tipo === "escuela") {
-      caja(M, BLANCO, -7, 7, -3, 3, -0.4, 3.0); caja(M, [0.22, 0.38, 0.62], -7.03, 7.03, -3.03, 3.03, -0.4, 0.9);
-      for (let a = -5.5; a <= 5.6; a += 2.2) vano(M, [0.22, 0.38, 0.62], a, 1.2, 1.1, 2.3, -3);
-      techo(M, ZINC, -7, 7, -3, 3, 3.0, 1.3, 0.8);
-      caja(M, [0.8, 0.8, 0.8], 9, 9.1, 0, 0.1, 0, 7);                                                  // asta y bandera
-      [[0.98, 0.82, 0.1], [0.98, 0.82, 0.1], [0.1, 0.25, 0.6], [0.8, 0.1, 0.15]].forEach((c, q_) => caja(M, c, 9.1, 10.9, 0, 0.04, 6.6 - q_ * 0.3, 6.9 - q_ * 0.3));
+      // la escuela crece con sus aulas (3, 6 o 9 por sede): con 3, un bloque de un piso; con 6, dos pisos con corredor
+      // y escalera; con 9, un bloque más largo de dos pisos y un ala de un piso hacia el fondo del lote
+      const AZUL = [0.22, 0.38, 0.62], CAL_C = [0.80, 0.79, 0.76], au = e.aulas || 3, pisos = au >= 6 ? 2 : 1, L = au >= 9 ? 9.5 : 7, H = 3.0 * pisos;
+      caja(M, BLANCO, -L, L, -3, 3, -0.4, H); caja(M, AZUL, -L - 0.03, L + 0.03, -3.03, 3.03, -0.4, 0.9);
+      for (let k_ = 0; k_ < pisos; k_++)
+        for (let a = -L + 1.5; a <= L - 1.4; a += 2.2) vano(M, AZUL, a, 1.2, 1.1 + 3 * k_, 2.3 + 3 * k_, -3);
+      if (pisos === 2) {                                         // corredor del segundo piso, baranda y escalera
+        caja(M, CAL_C, -L, L, -4.4, -3, 2.85, 3.05);
+        caja(M, AZUL, -L, L, -4.45, -4.35, 3.05, 4.0);
+        for (let a = -L + 0.2; a <= L; a += 3) caja(M, BLANCO, a - 0.12, a + 0.12, -4.4, -4.15, -0.4, 2.85);
+        for (let k_ = 0; k_ < 6; k_++) caja(M, CAL_C, L + 0.1, L + 1.4, -3 + k_ * 0.5, -2.5 + k_ * 0.5, -0.4, 0.5 * (k_ + 1));
+        caja(M, CAL_C, L + 0.1, L + 1.4, 0, 1.5, 2.6, 3.05);
+      }
+      techo(M, ZINC, -L, L, -3, 3, H, 1.3, 0.8);
+      if (au >= 9) {                                             // ala hacia el fondo
+        caja(M, BLANCO, -L, -L + 6, 3, 11, -0.4, 3.0); caja(M, AZUL, -L - 0.03, -L + 6.03, 3, 11.03, -0.4, 0.9);
+        for (let b = 4.5; b <= 10; b += 2.2) caja(M, AZUL, -L + 5.98, -L + 6.06, b - 0.6, b + 0.6, 1.1, 2.3);
+        techo(M, ZINC, -L, -L + 6, 3, 11, 3.0, 1.0, 0.5);
+      }
+      const ax = L + (pisos === 2 ? 3.5 : 2);
+      caja(M, [0.8, 0.8, 0.8], ax, ax + 0.1, 0, 0.1, 0, 7);                                            // asta y bandera
+      [[0.98, 0.82, 0.1], [0.98, 0.82, 0.1], [0.1, 0.25, 0.6], [0.8, 0.1, 0.15]].forEach((c, q_) => caja(M, c, ax + 0.1, ax + 1.9, 0, 0.04, 6.6 - q_ * 0.3, 6.9 - q_ * 0.3));
       return;
     }
     if (tipo === "puesto_salud" || tipo === "hospital") {
@@ -6578,11 +6598,40 @@ function geometriaCasas() {
     };
     // dónde poner una bodega junto al agua: entre varios sitios a la orilla, el más plano y seco (en un cañón, la del
     // centro quedaba colgada sobre el barranco con un cimiento de 25 m)
+    // tampoco encima de una calle, una vía, una plaza o una casa (la bodega del puerto quedaba atravesada sobre la
+    // calle que llega al muelle): lo que hay a 150 m de la obra, una vez por obra
+    if (!obra.cerca || obra.cerca.id !== id) {
+      const cerca_ = (x, y) => Math.hypot(x - o.x, y - o.y) < 0.15;
+      obra.cerca = {
+        id,
+        calles: (P3.calles || []).filter(c => cerca_(c[0], c[1]) || cerca_(c[2], c[3]) || cerca_((c[0] + c[2]) / 2, (c[1] + c[3]) / 2)),
+        casas: (P3.casas || []).filter(c => cerca_(c[0], c[1])),
+        plazas: (P3.plazas || []).filter(pz => pz.esquinas.some(e => cerca_(e[0], e[1]))),
+        RV: rejillaVia(),
+      };
+    }
+    const choca = (x, y) => {
+      const C = obra.cerca;
+      if (distVia(x, y, C.RV) < 1.5) return true;
+      for (const c of C.calles) {
+        const dx_ = c[2] - c[0], dy_ = c[3] - c[1], l2 = dx_ * dx_ + dy_ * dy_ || 1e-12;
+        const t = Math.max(0, Math.min(1, ((x - c[0]) * dx_ + (y - c[1]) * dy_) / l2));
+        if (Math.hypot(x - c[0] - t * dx_, y - c[1] - t * dy_) * 1000 < (c[8] || 9) / 2 + 1.5) return true;
+      }
+      for (const c of C.casas) if (Math.hypot(x - c[0], y - c[1]) * 1000 < 7.5) return true;
+      for (const pz of C.plazas) {
+        const E = pz.esquinas; let pos = 0, neg = 0;
+        for (let q_ = 0; q_ < 4; q_++) { const [ax, ay] = E[q_], [bx, by] = E[(q_ + 1) % 4]; if ((bx - ax) * (y - ay) - (by - ay) * (x - ax) < 0) neg++; else pos++; }
+        if (!pos || !neg) return true;
+      }
+      return false;
+    };
     const relieve = (a0, a1, b0, b1) => {
       let mn = Infinity, mx = -Infinity;
       for (const a of [a0, (a0 + a1) / 2, a1]) for (const b of [b0, (b0 + b1) / 2, b1]) {
         const P = M0(a, b, 0), xy = kmDeMundo(P[0], P[2]);
         if (Number.isFinite(aguaF(xy[0], xy[1]))) return Infinity;
+        if (choca(xy[0], xy[1])) return Infinity;
         const z = alturaEn(xy[0], xy[1]); if (!Number.isFinite(z)) return Infinity;
         mn = Math.min(mn, z); mx = Math.max(mx, z);
       }
@@ -6607,7 +6656,8 @@ function geometriaCasas() {
       }
       return m_;
     };
-    const CAND_BODEGA = [[0, 0], [-10, 0], [-20, 0], [-32, 0], [0, 30], [-10, 30], [-20, 30], [-10, -12], [-20, -12]];
+    const CAND_BODEGA = [[0, 0], [-10, 0], [-20, 0], [-32, 0], [0, 30], [-10, 30], [-20, 30], [-10, -12], [-20, -12],
+                         [0, 15], [0, -15], [0, 45], [0, -30], [-10, 45], [-10, -30], [-20, 45], [-20, -30], [-32, 30], [-32, -12], [-45, 0], [-45, 30]];
     switch (o.tipo) {
       case "parada": {                                           // pesebrera abierta, fonda y abrevaderos
         const Mp = plano(-5, 5, -3, 3);

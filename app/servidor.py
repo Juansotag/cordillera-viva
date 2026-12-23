@@ -2442,23 +2442,25 @@ def api_ter_vista3d(mid, pid):
             a = next((a_ for a_ in p.asentamientos if a_["id"] == aid and a_["vivo"]), None)
             if a is None:
                 continue
-            tipos = {}
+            tipos, aulas_ = {}, None
             if a["nivel"] >= 1:
                 tipos["templo"] = "iglesia" if a["nivel"] >= 2 else "capilla"
             for s_ in getattr(p, "servicios", []):
                 g = territorio.T4.GRUPO_SERVICIO.get(s_["tipo"])
                 if s_.get("asent") == aid and g and g != "templo":
                     tipos[g] = s_["tipo"]
+                    if s_["tipo"] == "escuela" and s_.get("sede", 1) == 1:
+                        aulas_ = int(s_.get("aulas", 3))
             for g, t_ in tipos.items():
                 if g in pl["edif"]:
                     ex, ey, fx, fy = pl["edif"][g]
                     edificios.append({"tipo": t_, "x": round(ex / 1000, 5), "y": round(ey / 1000, 5), "fx": round(fx, 4),
-                                      "fy": round(fy, 4), "asent": aid})
+                                      "fy": round(fy, 4), "asent": aid, **({"aulas": aulas_} if t_ == "escuela" and aulas_ else {})})
             for s_ in getattr(p, "servicios", []):         # sedes nuevas de la escuela (fase 10): fuera del plano
                 if s_.get("asent") == aid and s_["tipo"] == "escuela" and s_.get("sede", 1) > 1:
                     edificios.append({"tipo": "escuela", "x": round((s_["j"] + 0.5) * p.dx / 1000, 5),
                                       "y": round((s_["i"] + 0.5) * p.dx / 1000, 5), "fx": 1.0, "fy": 0.0, "asent": aid,
-                                      "sid": s_.get("sid")})
+                                      "sid": s_.get("sid"), "aulas": int(s_.get("aulas", 3))})
             for c_ in pl.get("calles", []):
                 xm, ym = (c_[0] + c_[2]) / 2, (c_[1] + c_[3]) / 2
                 im = int(np.clip(ym * 1000 / p.dx, 0, p.ny - 1))

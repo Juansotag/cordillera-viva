@@ -624,7 +624,7 @@ window.SERV_MAPA = SERV_MAPA;
     else if (TER.tab === "familias") pintarFamilias();
     else pintarFicha();
   }
-  const FILTROS = [["todas", "Todas"], ["amenaza", "Desastres"], ["asentamiento", "Pueblos"], ["estado", "Municipio"], ["caminos", "Caminos"],
+  const FILTROS = [["todas", "Todas"], ["amenaza", "Desastres"], ["asentamiento", "Pueblos"], ["politica", "Política"], ["estado", "Municipio"], ["caminos", "Caminos"],
                    ["delito", "Delito"], ["naturaleza", "Naturaleza"], ["poblacion", "Gente"], ["economia", "Economía"], ["mineria", "Minería"], ["precios", "Precios"],
                    ["territorio", "Territorio"], ["llegada", "Llegadas"]];
   function pintarNoticias() {
