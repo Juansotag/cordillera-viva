@@ -131,6 +131,14 @@ class Fase10:
     def _migrar_fase10(self):
         if getattr(self, "sociedad_v", 0) < 1:
             self._init_fase10()
+        if getattr(self, "celibato_v", 0) < 1:           # un cura que se había casado deja el sacerdocio (y la parroquia)
+            for p in range(len(self.p_titulo)):
+                if self.p_titulo[p] == "sacerdote" and self.p_vivo[p] and self.p_pareja[p] >= 0:
+                    pu = self.puestos.get(self.p_cargo[p]) if self.p_cargo[p] >= 0 else None
+                    if pu is not None and pu.get("pid") == p:
+                        self._despedir(pu, "dejó el sacerdocio para casarse")
+                    self.p_titulo[p] = ""
+            self.celibato_v = 1
 
     def _sid(self, s):
         if "sid" not in s:
@@ -1110,14 +1118,24 @@ class Fase10:
         # votación: cada adulto vota (o no) por el partido que más le conviene, con algo de azar
         votos = {k: 0 for k in activos}
         votantes = 0
+        orden_p = list(PARTIDOS)
+        por_casa = {}                                    # casa -> [votos por partido (en el orden de PARTIDOS)..., abstención]
+        por_persona = {}                                 # persona -> partido ("" = no votó)
         for p, u in U.items():
             h = hog[p]
+            fila = por_casa.setdefault(int(h.casa), [0] * (len(orden_p) + 1)) if h.casa >= 0 else None
             sale = 0.45 + 0.35 * self.p_esc[p] / GRADOS + (0.1 if self._urbano(h) else 0.0)
             if self.rng.random() > sale:
+                por_persona[int(p)] = ""
+                if fila is not None:
+                    fila[-1] += 1
                 continue
             votantes += 1
             k = max(activos, key=lambda k_: 4.0 * u[k_] + float(self.rng.gumbel()) * 0.35)
             votos[k] += 1
+            por_persona[int(p)] = k
+            if fila is not None:
+                fila[orden_p.index(k)] += 1
         if votantes == 0:
             return
         gana = max(votos, key=votos.get)
@@ -1156,8 +1174,13 @@ class Fase10:
                 self.p_oficio[p] = "concejal"
         hist = (self.gob or {}).get("historial", [])
         res = {"semana": self.semana, "motivo": motivo, "votos": votos, "votantes": votantes, "adultos": len(adultos),
-               "alcalde": int(alcalde), "partido": gana, "sillas": sillas, "candidatos": {k: int(v) for k, v in cand.items()}}
+               "alcalde": int(alcalde), "partido": gana, "sillas": sillas, "candidatos": {k: int(v) for k, v in cand.items()},
+               "mapa": [[c_] + v_ for c_, v_ in por_casa.items()], "orden": orden_p}
         hist.append(res)
+        # el voto de cada persona en las últimas elecciones (para su ficha): {semana: {persona: partido}}
+        vp = getattr(self, "votos_persona", {})
+        vp[self.semana] = por_persona
+        self.votos_persona = {k_: vp[k_] for k_ in sorted(vp)[-6:]}
         f_prev = (self.gob or {}).get("funcionarios", 1)
         self.gob = {"partido": gana, "alcalde": int(alcalde), "concejo": concejo, "activos": activos, "historial": hist[-12:],
                     "proxima": self.semana + PERIODO_SEM, "funcionarios": f_prev, "ultima": res}
@@ -1901,15 +1924,22 @@ class FichasSociedad:
                 "embarazada": self.p_emb[p] >= 0 and self.p_vivo[p],
                 "pension": round(getattr(self, "pensiones", {}).get(p, 0.0) * self.sueldo_ref, 1) or None,
                 "concejal": NOMBRE_PARTIDO[concejal] if concejal else None,
-                "alcalde": g.get("alcalde") == p, "partido_alcalde": NOMBRE_PARTIDO.get(g.get("partido")) if g.get("alcalde") == p else None}
+                "alcalde": g.get("alcalde") == p, "partido_alcalde": NOMBRE_PARTIDO.get(g.get("partido")) if g.get("alcalde") == p else None,
+                "votos": [{"anio": sem // 52, "partido": NOMBRE_PARTIDO.get(v[p]) if v[p] else None,
+                           "color": PARTIDOS[v[p]]["color"] if v[p] else None}
+                          for sem, v in sorted(getattr(self, "votos_persona", {}).items(), reverse=True) if p in v]}
 
     def hogar_extra(self, h):
         out = super().hogar_extra(h)
         if getattr(self, "sociedad_v", 0) < 1:
             return out
+        ult = max(getattr(self, "votos_persona", {}) or {0: {}}, default=0)
+        vult = getattr(self, "votos_persona", {}).get(ult, {})
         out["miembros_extra"] = {str(p): {"esc": self.p_esc[p], "estudia": self.p_grado[p] or None, "puesto": self._puesto_txt(p),
-                                          "titulo": self.p_titulo[p] or None, "embarazada": self.p_emb[p] >= 0}
+                                          "titulo": self.p_titulo[p] or None, "embarazada": self.p_emb[p] >= 0,
+                                          "voto": (NOMBRE_PARTIDO.get(vult[p]) or "no votó") if p in vult else None}
                                  for p in h.miembros if self.p_vivo[p]}
+        out["anio_voto"] = ult // 52 if vult else None
         en_tierra = False
         if h.casa >= 0:
             ci, cj = divmod(h.casa, self.nx)
@@ -1970,6 +2000,40 @@ class FichasSociedad:
             f["escolaridad"] = round(float(np.mean([self.p_esc[p] for p in ad])), 1) if ad else 0.0
             f["estudian"] = sum(1 for p in vivos if self.p_grado[p] > 0)
         return filas
+
+    def votos_mapa(self, k=-1):
+        """Los votos de una elección para el mapa: cada casa (con su partido más votado), y el resultado de cada pueblo y
+        del campo. k: índice en el historial (-1 = la última)."""
+        hist = (self.gob or {}).get("historial", [])
+        if not hist:
+            return {"elecciones": [], "casas": [], "pueblos": []}
+        k = int(k) if -len(hist) <= int(k) < len(hist) else -1
+        e = hist[k]
+        orden = e.get("orden", list(PARTIDOS))
+        casas, por_lugar = [], {}
+        for fila in e.get("mapa", []):
+            c_, v_ = int(fila[0]), fila[1:]
+            x, y = self._xy(c_)
+            n = sum(v_[:-1])
+            gana = orden[int(np.argmax(v_[:-1]))] if n else None
+            casas.append([round(x, 4), round(y, 4), gana, int(n), int(v_[-1])])
+            a = self._asentamiento_cerca(c_, 0.42) if hasattr(self, "_asentamiento_cerca") else None
+            lugar = a["id"] if a else "campo"
+            acc = por_lugar.setdefault(lugar, [0] * len(v_))
+            for i_, q in enumerate(v_):
+                acc[i_] += q
+        pueblos = []
+        for lugar, acc in por_lugar.items():
+            a = next((a_ for a_ in self.asentamientos if a_["id"] == lugar), None) if lugar != "campo" else None
+            pueblos.append({"id": lugar, "nombre": a["nombre"] if a else "El campo",
+                            "x": round((a["j"] + 0.5) * self.dx / 1000, 4) if a else None,
+                            "y": round((a["i"] + 0.5) * self.dx / 1000, 4) if a else None,
+                            "votos": {orden[i_]: int(q) for i_, q in enumerate(acc[:-1]) if q}, "abstencion": int(acc[-1])})
+        return {"elecciones": [{"k": i_, "anio": h_["semana"] // 52, "gana": NOMBRE_PARTIDO[h_["partido"]],
+                                "con_mapa": bool(h_.get("mapa"))} for i_, h_ in enumerate(hist)],
+                "k": k % len(hist), "anio": e["semana"] // 52, "gana": e["partido"], "alcalde": self.p_nombre[e["alcalde"]],
+                "partidos": {q: {"nombre": NOMBRE_PARTIDO[q], "color": PARTIDOS[q]["color"]} for q in PARTIDOS},
+                "votos": e["votos"], "votantes": e["votantes"], "adultos": e["adultos"], "casas": casas, "pueblos": pueblos}
 
     def ficha_extra(self, tipo, ident):
         if getattr(self, "sociedad_v", 0) >= 1:

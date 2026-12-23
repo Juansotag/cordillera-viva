@@ -2386,6 +2386,18 @@ def api_ter_vivo(mid, pid):
     return jsonify(out)
 
 
+@app.get("/api/territorio/<mid>/<pid>/votos")
+def api_ter_votos(mid, pid):
+    """Los votos de una elección (?k=índice en el historial; sin k, la última) por casa y por pueblo, para el mapa."""
+    c, err = _corredor(mid, pid)
+    if err:
+        return err
+    with c.lock:
+        if not hasattr(c.p, "votos_mapa"):
+            return jsonify({"elecciones": [], "casas": [], "pueblos": []})
+        return jsonify(c.p.votos_mapa(request.args.get("k", -1)))
+
+
 @app.get("/api/territorio/<mid>/<pid>/vista3d")
 def api_ter_vista3d(mid, pid):
     """Lo que la vista 3D necesita de una partida: las casas y los caminos trazados (como vías de una red)."""

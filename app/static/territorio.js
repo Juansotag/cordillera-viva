@@ -42,7 +42,7 @@ window.SERV_MAPA = SERV_MAPA;
   const TER = { mid: null, pid: null, estado: null, noticias: [], nNot: 0, verMapa: -1, tUso: 0, base: null, uso: null,
                 vista: null, sondeo: null, marcando: false, puerta: null, tab: "noticias", filtro: "todas",
                 cat: null, sel: ["poblacion", "ha_bosque", "precio_ext_cafe", "lluvia_12m_mm"], tSeries: 0, ficha: null,
-                capas: { senderos: true, transporte: true, minas: true, servicios: true, tiendas: true } };
+                capas: { senderos: true, transporte: true, minas: true, servicios: true, tiendas: true, votos: false }, votos: null };
   try { Object.assign(TER.capas, JSON.parse(localStorage.getItem("ter_capas") || "{}")); } catch (e) {}
   window.TER = TER;
   const q = id => document.getElementById(id);
@@ -102,8 +102,11 @@ window.SERV_MAPA = SERV_MAPA;
           <label title="Minas abiertas y yacimientos descubiertos"><input type="checkbox" data-capa="minas">Minas</label>
           <label title="Escuelas, puestos de salud, alcaldía, policía, hospital y bancos"><input type="checkbox" data-capa="servicios">Servicios y bancos</label>
           <label title="Tiendas: compran afuera y venden en el pueblo"><input type="checkbox" data-capa="tiendas">Tiendas</label>
+          <label title="Cada casa del color del partido por el que más votaron sus adultos (gris: nadie votó), y el resultado de cada pueblo"><input type="checkbox" data-capa="votos">Votos</label>
+          <select id="ter-eleccion" hidden title="Elección que se muestra"></select>
         </div>
         <div class="ter-leyenda" id="ter-leyenda"></div>
+        <div class="ter-votos-caja" id="ter-votos-caja" hidden></div>
         <div class="ter-aviso" id="ter-aviso" hidden></div>
       </section>
       <aside class="panel der">
@@ -128,7 +131,8 @@ window.SERV_MAPA = SERV_MAPA;
     document.querySelectorAll(".ter-tabs button").forEach(b => b.onclick = () => pestana(b.dataset.t));
     q("ter-capas").querySelectorAll("[data-capa]").forEach(c => {
       c.checked = !!TER.capas[c.dataset.capa];
-      c.onchange = () => { TER.capas[c.dataset.capa] = c.checked; try { localStorage.setItem("ter_capas", JSON.stringify(TER.capas)); } catch (e) {} dibujar(); };
+      c.onchange = () => { TER.capas[c.dataset.capa] = c.checked; try { localStorage.setItem("ter_capas", JSON.stringify(TER.capas)); } catch (e) {}
+        if (c.dataset.capa === "votos") pedirVotos(); dibujar(); };
     });
     q("ter-mas").onclick = () => zoom(1.5); q("ter-menos").onclick = () => zoom(1 / 1.5); q("ter-todo").onclick = () => { TER.vista = null; dibujar(); };
     eventosMapa();
@@ -204,6 +208,7 @@ window.SERV_MAPA = SERV_MAPA;
 
   async function abrir(pid) {
     TER.pid = pid; TER.noticias = []; TER.nNot = 0; TER.verMapa = -1; TER.uso = null; TER.cat = null; TER.ficha = null;
+    TER.votos = null; TER.votosK = null; setTimeout(() => pedirVotos(), 1500);
     TER.estado = null; TER.errSondeo = null; TER.fam = null; TER.resalta = null;
     q("ter-juego").hidden = false;
     listar();
@@ -282,6 +287,7 @@ window.SERV_MAPA = SERV_MAPA;
     const im = new Image();
     im.onload = () => { TER.uso = im; TER.verMapa = ver; dibujar(); };
     im.src = `/api/territorio/${TER.mid}/${TER.pid}/uso.png?v=${ver}`;
+    if (TER.capas.votos) pedirVotos(TER.votosK);                 // (una elección nueva aparece en la lista)
     api(`/${TER.pid}/leyenda`).then(pintarLeyenda).catch(() => {});
   }
   // la leyenda muestra solo lo que hay en el mapa (cada cultivo con su color y su área), de más a menos
@@ -336,6 +342,61 @@ window.SERV_MAPA = SERV_MAPA;
     const e = TER.estado, Lx = e ? e.Lx : (typeof info !== "undefined" && info ? info.L_km : 10), Ly = e ? e.Ly : (typeof info !== "undefined" && info ? (info.L_km_y || info.L_km) : 10);
     const s = Math.min(W / Lx, H / Ly) * 0.96;
     return { s, ox: (W - Lx * s) / 2, oy: (H - Ly * s) / 2, Lx, Ly };
+  }
+  // capa de votos: los votos de una elección (la última, o la elegida) por casa y por pueblo
+  async function pedirVotos(k) {
+    const sel = q("ter-eleccion");
+    if (!TER.capas.votos || !TER.pid) { if (sel) sel.hidden = true; TER.votos = null; return; }
+    try {
+      const d = await api(`/${TER.pid}/votos${k != null ? `?k=${k}` : ""}`);
+      TER.votos = d && d.casas ? d : null;
+      if (sel && d && d.elecciones) {
+        sel.innerHTML = d.elecciones.length ? d.elecciones.map(e => `<option value="${e.k}"${e.k === d.k ? " selected" : ""}>Año ${e.anio}: gana el ${escT(e.gana)}${e.con_mapa ? "" : " (sin mapa)"}</option>`).join("")
+          : `<option>Todavía no hay elecciones</option>`;
+        sel.hidden = false;
+        sel.onchange = () => { TER.votosK = +sel.value === d.elecciones.length - 1 ? null : +sel.value; pedirVotos(TER.votosK); };
+      }
+    } catch (e) { TER.votos = null; }
+    dibujar();
+  }
+  function dibujarVotos(g, P) {
+    const V = TER.votos; if (!V) return;
+    const col = k => (V.partidos[k] || {}).color || "#8a8f8c";
+    const r = Math.min(5, 1.6 + (TER.vista ? TER.vista.s : 100) / 700);
+    for (const [x, y, k, n, abst] of V.casas) {
+      const [X, Y] = P(x, y);
+      g.beginPath(); g.arc(X, Y, r, 0, 6.283); g.fillStyle = k ? col(k) : "#b7bbb8"; g.globalAlpha = k ? 0.9 : 0.6; g.fill();
+      g.globalAlpha = 1; g.lineWidth = 0.8; g.strokeStyle = "rgba(250,251,249,.9)"; g.stroke();
+    }
+    // el resultado de cada pueblo: un anillo con la parte de cada partido (y el gris de los que no votaron)
+    for (const pu of V.pueblos) {
+      if (pu.x == null) continue;
+      const [X, Y] = P(pu.x, pu.y), tot = Object.values(pu.votos).reduce((a, b) => a + b, 0) + pu.abstencion;
+      if (!tot) continue;
+      let a0 = -Math.PI / 2;
+      const R = 17, w = 7;
+      for (const [k, v] of [...Object.entries(pu.votos).sort((a, b) => b[1] - a[1]), ["", pu.abstencion]]) {
+        const a1 = a0 + 2 * Math.PI * v / tot;
+        g.beginPath(); g.arc(X, Y - 26, R, a0, a1); g.lineWidth = w; g.strokeStyle = k ? col(k) : "#c9cdca"; g.stroke();
+        a0 = a1;
+      }
+      const top = Object.entries(pu.votos).sort((a, b) => b[1] - a[1])[0];
+      if (top) {
+        const vot = tot - pu.abstencion;
+        g.font = "600 10px Archivo, sans-serif"; g.textAlign = "center";
+        g.fillStyle = "#1e2b2f"; g.fillText(`${Math.round(100 * top[1] / Math.max(1, vot))}%`, X, Y - 26); g.textAlign = "left";
+      }
+    }
+  }
+  function leyendaVotos() {
+    const V = TER.votos; if (!V || !TER.capas.votos) return "";
+    const tot = Math.max(1, V.votantes), filas = Object.entries(V.votos).sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => `<div><i style="background:${V.partidos[k].color}"></i>${escT(V.partidos[k].nombre)} <b>${Math.round(100 * v / tot)} %</b></div>`).join("");
+    const pueblos = V.pueblos.slice().sort((a, b) => (b.x != null) - (a.x != null)).map(pu => {
+      const vot = Object.values(pu.votos).reduce((a, b) => a + b, 0), top = Object.entries(pu.votos).sort((a, b) => b[1] - a[1])[0];
+      return top ? `<div>${escT(pu.nombre)}: <span style="color:${V.partidos[top[0]].color}">${escT(V.partidos[top[0]].nombre)}</span> ${Math.round(100 * top[1] / Math.max(1, vot))} % · votó el ${Math.round(100 * vot / Math.max(1, vot + pu.abstencion))} %</div>` : ""; }).join("");
+    return `<div class="ter-votos"><b>Elección del año ${V.anio}</b> · alcalde: ${escT(V.alcalde)}${filas}<div><i style="background:#b7bbb8"></i>Nadie votó en la casa</div>
+      <small>Votó el ${Math.round(100 * V.votantes / Math.max(1, V.adultos))} % de ${V.adultos} adultos.</small>${pueblos}</div>`;
   }
   function dibujar() {
     const cv = q("ter-canvas"); if (!cv) return;
@@ -448,6 +509,7 @@ window.SERV_MAPA = SERV_MAPA;
         const [X, Y] = P(t.x, t.y); iconoMapa(g, "tienda", X + rI * 0.6, Y - rI * 0.6, rI * 0.8);
         TER.iconos.push({ X: X + rI * 0.6, Y: Y - rI * 0.6, r: rI + 1, ft: "tienda", fi: t.id });
       }
+      if (TER.capas.votos) dibujarVotos(g, P);
       const sem = TER.estado.resumen.semana;
       for (const e of f2.eventos_recientes) {
         const [X, Y] = P(e.x, e.y), edad = (sem - e.semana) / 26, a = Math.max(0, 1 - edad);
@@ -488,6 +550,8 @@ window.SERV_MAPA = SERV_MAPA;
     if (TER.puerta && !TER.pid) { const [X, Y] = P(...TER.puerta); g.fillStyle = "#1e2b2f"; g.fillRect(X - 6, Y - 6, 12, 12); }
     if (TER.marca) { const [X, Y] = P(...TER.marca); g.beginPath(); g.arc(X, Y, 9, 0, 6.283); g.lineWidth = 2.5; g.strokeStyle = "#c0281c"; g.stroke(); }
     q("ter-leyenda").hidden = q("ter-capas").hidden = !TER.pid;
+    const cv_ = q("ter-votos-caja");
+    if (cv_) { const h_ = TER.pid ? leyendaVotos() : ""; cv_.innerHTML = h_; cv_.hidden = !h_; }
   }
   function aKm(ev) {
     const cv = q("ter-canvas"), r = cv.getBoundingClientRect(), v = TER.vista;
@@ -821,7 +885,7 @@ window.SERV_MAPA = SERV_MAPA;
                  ["Arriero", f.arriero ? "sí" : null], ["Minero", f.minero ? `en la mina de ${escT(f.minero)}` : null],
                  ["Semilla mejorada", f.semilla_mejorada ? "sí" : null], ["Fertilizante", f.fertilizante ? "sí" : null]])}
         <h3>Personas</h3><ul>${f.miembros.map(m => { const x = (f.miembros_extra || {})[m.id] || {};
-          return `<li>${enlace("persona", m.id, m.nombre)}, ${m.sexo}, ${nf(m.edad)} años${m.vivo ? (m.preso ? " · en la cárcel" : m.herido ? " · herido" : "") : ` (${escT(m.causa === "se fue" ? "se fue" : m.causa === "huyó" ? "huyó" : "murió" + (m.causa ? ": " + m.causa : ""))})`}${x.puesto ? ` · ${escT(x.puesto)}` : ""}${x.estudia ? ` · cursa ${x.estudia}.°` : ""}${x.esc != null && m.vivo && m.edad >= 18 ? ` · ${x.esc >= 11 ? "bachiller" : nf(x.esc) + " años de escuela"}` : ""}${x.embarazada ? " · embarazada" : ""}</li>`; }).join("")}</ul>
+          return `<li>${enlace("persona", m.id, m.nombre)}, ${m.sexo}, ${nf(m.edad)} años${m.vivo ? (m.preso ? " · en la cárcel" : m.herido ? " · herido" : "") : ` (${escT(m.causa === "se fue" ? "se fue" : m.causa === "huyó" ? "huyó" : "murió" + (m.causa ? ": " + m.causa : ""))})`}${x.puesto ? ` · ${escT(x.puesto)}` : ""}${x.estudia ? ` · cursa ${x.estudia}.°` : ""}${x.esc != null && m.vivo && m.edad >= 18 ? ` · ${x.esc >= 11 ? "bachiller" : nf(x.esc) + " años de escuela"}` : ""}${x.embarazada ? " · embarazada" : ""}${x.voto ? ` · votó: ${escT(x.voto)}` : ""}</li>`; }).join("")}</ul>${f.anio_voto != null ? `<p class="nota">El voto es el de la elección del año ${f.anio_voto}.</p>` : ""}
         ${f.casa_propia != null ? `<p class="nota">Casa ${f.casa_propia ? "propia" : "ajena"}${f.casa_en_su_tierra ? ", en su propia tierra" : ", fuera de sus lotes"}${f.casas_vacias ? `; además tiene ${f.casas_vacias} casa(s) vacía(s) para vender` : ""}.</p>` : ""}
         ${f.tiendas && f.tiendas.length ? `<h3>Tiendas</h3><ul>${f.tiendas.map(t => `<li>${enlace("tienda", t.id, "tienda de " + t.duenio)}: vende ${plata(t.ventas_mes)} al mes y gana ${plata(t.ganancia_mes)}</li>`).join("")}</ul>` : ""}
         ${f.acciones && f.acciones.length ? `<h3>Acciones</h3><ul>${f.acciones.map(a => `<li>${enlace("banco", a.id, a.banco)}: ${nf(a.pct, 1)} %</li>`).join("")}</ul>` : ""}
@@ -835,7 +899,9 @@ window.SERV_MAPA = SERV_MAPA;
                  ["Escuela", f.escolaridad != null ? (f.bachiller ? "bachiller" : `${nf(f.escolaridad)} grados aprobados`) : null],
                  ["Estudia", f.estudia ? `${f.estudia}.° grado` : f.formacion ? `para ${escT(f.formacion)}` : null], ["Título", f.titulo ? escT(f.titulo) : null],
                  ["Trabajo", f.puesto ? escT(f.puesto) : null], ["Alcalde", f.alcalde ? `sí, por el ${escT(f.partido_alcalde || "")}` : null],
-                 ["Concejal", f.concejal ? `por el ${escT(f.concejal)}` : null], ["Embarazada", f.embarazada ? "sí" : null], ["Pensión", f.pension ? `${plata(f.pension)} al mes (la paga la Nación)` : null],
+                 ["Concejal", f.concejal ? `por el ${escT(f.concejal)}` : null],
+                 ["Votó", f.votos && f.votos.length ? f.votos.map(v => `año ${v.anio}: ${v.partido ? `<span style="color:${v.color}">${escT(v.partido)}</span>` : "no votó"}`).join(" · ") : null],
+                 ["Embarazada", f.embarazada ? "sí" : null], ["Pensión", f.pension ? `${plata(f.pension)} al mes (la paga la Nación)` : null],
                  ["Religiosidad", f.religiosidad != null ? nf(f.religiosidad, 2) : null], ["Antecedentes judiciales", f.antecedentes ? "sí" : null],
                  ["Padre", f.padre ? enlace("persona", f.padre.id, f.padre.nombre) : null], ["Madre", f.madre ? enlace("persona", f.madre.id, f.madre.nombre) : null],
                  ["Pareja", f.pareja ? enlace("persona", f.pareja.id, f.pareja.nombre) : null]])}

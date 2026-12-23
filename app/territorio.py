@@ -1617,7 +1617,8 @@ class Partida(T10.FichasSociedad, T10.Fase10, T9.Fase9, T8.Fase8, T7.Fase7, T6.F
         def soltero(p):
             e = self.edad(p)
             return self.p_vivo[p] and Dm["edad_pareja"] <= e < (60 if self.p_pareja[p] == -2 else 45) and self.p_pareja[p] in (-1, -2) \
-                and (not hasattr(self, "p_preso") or self.p_preso[p] <= self.semana)
+                and (not hasattr(self, "p_preso") or self.p_preso[p] <= self.semana) \
+                and not (hasattr(self, "p_titulo") and self.p_titulo[p] == "sacerdote")     # el cura no se casa (celibato)
         solteros = [p for p in vivos if soltero(p)]
         hombres = [p for p in solteros if self.p_sexo[p] == 0]
         mujeres = [p for p in solteros if self.p_sexo[p] == 1]
