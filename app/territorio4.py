@@ -650,34 +650,57 @@ class Fase4:
     def _rehacer_mascaras_vias(self):
         self._segs_via = self._segmentos_vias()
         self.via_mask_casa = self._franja_vias(10.0)            # una casa del campo (con su ramada y corral) a 10 m del borde
-        m = np.zeros((self.ny, self.nx), bool)
-        for x0, y0, x1, y1, semi in self._segs_via:
-            r = semi + 3.0
-            j0, j1 = int(max(0, (min(x0, x1) - r) // self.dx)), int(min(self.nx - 1, (max(x0, x1) + r) // self.dx))
-            i0, i1 = int(max(0, (min(y0, y1) - r) // self.dx)), int(min(self.ny - 1, (max(y0, y1) + r) // self.dx))
-            yy, xx = np.mgrid[i0:i1 + 1, j0:j1 + 1]
-            d = _dist_segs((xx.ravel() + 0.5) * self.dx, (yy.ravel() + 0.5) * self.dx, np.array([[x0, y0, x1, y1, 0.0]]))
-            m[i0:i1 + 1, j0:j1 + 1] |= (d <= r).reshape(yy.shape)
-        self.via_mask = m
+        self.via_mask = self._franja_vias(3.0)
 
     def _franja_vias(self, margen):
-        """Celdas a menos de 'margen' m del borde de alguna vía trazada."""
+        """Celdas a menos de 'margen' m del borde de alguna vía trazada (todas las celdas candidatas de todos los
+        segmentos a la vez: los segmentos miden 10 m o menos)."""
         m = np.zeros((self.ny, self.nx), bool)
-        for x0, y0, x1, y1, semi in getattr(self, "_segs_via", np.zeros((0, 5))):
-            r = semi + margen
-            j0, j1 = int(max(0, (min(x0, x1) - r) // self.dx)), int(min(self.nx - 1, (max(x0, x1) + r) // self.dx))
-            i0, i1 = int(max(0, (min(y0, y1) - r) // self.dx)), int(min(self.ny - 1, (max(y0, y1) + r) // self.dx))
-            yy, xx = np.mgrid[i0:i1 + 1, j0:j1 + 1]
-            d = _dist_segs((xx.ravel() + 0.5) * self.dx, (yy.ravel() + 0.5) * self.dx, np.array([[x0, y0, x1, y1, 0.0]]))
-            m[i0:i1 + 1, j0:j1 + 1] |= (d <= r).reshape(yy.shape)
+        S = getattr(self, "_segs_via", np.zeros((0, 5)))
+        if not len(S):
+            return m
+        r = S[:, 4] + margen
+        alc = int(math.ceil((float(r.max()) + 10.0) / self.dx)) + 1
+        oi, oj = np.mgrid[-alc:alc + 1, -alc:alc + 1]
+        oi, oj = oi.ravel(), oj.ravel()
+        for a in range(0, len(S), 4000):
+            B = S[a:a + 4000]
+            ci = ((B[:, 1] + B[:, 3]) / 2 // self.dx).astype(int)
+            cj = ((B[:, 0] + B[:, 2]) / 2 // self.dx).astype(int)
+            ii = ci[:, None] + oi[None, :]
+            jj = cj[:, None] + oj[None, :]
+            px, py = (jj + 0.5) * self.dx, (ii + 0.5) * self.dx
+            x0, y0, x1, y1 = (B[:, c][:, None] for c in range(4))
+            dx_, dy_ = x1 - x0, y1 - y0
+            t = np.clip(((px - x0) * dx_ + (py - y0) * dy_) / np.maximum(dx_ * dx_ + dy_ * dy_, 1e-9), 0, 1)
+            d = np.hypot(px - (x0 + t * dx_), py - (y0 + t * dy_))
+            ok = (d <= r[a:a + 4000][:, None]) & (ii >= 0) & (ii < self.ny) & (jj >= 0) & (jj < self.nx)
+            m[ii[ok], jj[ok]] = True
         return m
 
     def _dvia(self, xs, ys):
-        """Distancia [m] de cada punto al borde de la calzada de la vía trazada más cercana."""
+        """Distancia [m] de cada punto al borde de la calzada de la vía trazada más cercana (los segmentos miden 10 m
+        o menos: basta mirar los 12 de centro más cercano, con un árbol)."""
         sv = getattr(self, "_segs_via", None)
         if sv is None or not len(sv):
             return np.full(np.shape(xs), 1e9)
-        return _dist_segs(xs, ys, sv)
+        xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+        if len(sv) <= 64 or xs.size <= 4:
+            return _dist_segs(xs.ravel(), ys.ravel(), sv).reshape(xs.shape)
+        from scipy.spatial import cKDTree
+        cache = getattr(self, "_arbol_segs", None)
+        if cache is None or cache[0] is not sv:
+            cache = (sv, cKDTree((sv[:, :2] + sv[:, 2:4]) / 2))
+            self._arbol_segs = cache
+        k = min(12, len(sv))
+        _, q = cache[1].query(np.c_[xs.ravel(), ys.ravel()], k=k)
+        S = sv[q]                                          # (n, k, 5)
+        px, py = xs.ravel()[:, None], ys.ravel()[:, None]
+        x0, y0, x1, y1, semi = (S[..., c] for c in range(5))
+        dx_, dy_ = x1 - x0, y1 - y0
+        t = np.clip(((px - x0) * dx_ + (py - y0) * dy_) / np.maximum(dx_ * dx_ + dy_ * dy_, 1e-9), 0, 1)
+        d = np.hypot(px - (x0 + t * dx_), py - (y0 + t * dy_)) - semi
+        return d.min(axis=1).reshape(xs.shape)
 
     def _fuera_de_via(self, flat):
         """La celda libre más cercana fuera de la franja de las vías (la misma si ya está fuera): una casa del campo

@@ -2276,6 +2276,8 @@ def _cargar_corredor(mid, pid):
     p._planes_al_dia()                               # planos de pueblo de una versión anterior: se rehacen ya
     if hasattr(p, "_migrar_senderos_canoa"):
         p._migrar_senderos_canoa()                   # senderos que atravesaban ríos: llegan a la orilla y cruzan en canoa
+    if hasattr(p, "_migrar_fase11"):
+        p._migrar_fase11()                           # una sola red de caminos
     c = territorio.Corredor(p, carpeta)
     with _CANDADO_P:
         PARTIDAS.setdefault((mid, pid), c)
@@ -2478,7 +2480,9 @@ def api_ter_vista3d(mid, pid):
                 continue
             v_ = t["via"]
             # dentro del casco de un pueblo el camino es una calle más: solo se dibujan los pedazos de afuera
-            piezas = p.rutas_fuera_del_casco(ru) if hasattr(p, "rutas_fuera_del_casco") and not p._es_tren(t) else [ru]
+            # (fase 11: el camino ya termina en la calle; antes se escondía el pedazo dentro del casco)
+            piezas = p.rutas_fuera_del_casco(ru) if (hasattr(p, "rutas_fuera_del_casco") and not p._es_tren(t)
+                                                     and not getattr(p, "red11_v", 0)) else [ru]
             for q_, ru_ in enumerate(piezas):
                 vias.append({"id": 90000 + k * 64 + q_, "nodos": [], "via": {"tipo": v_["tipo_via"], "ancho": v_["ancho_m"], "ap": v_["apariencia"]},
                              "rutas": [{"metodo": "optima", **ru_}], "j": {}, "empalme": [True, True], "nombre": t.get("nombre")})

@@ -382,12 +382,17 @@ class Fase7:
         km_red = sum(t["largo_km"] for t in self._abiertos().values()) if hasattr(self, "_abiertos") else 0.0
         return float(min(ALCANCE_MAX, ALCANCE0 + ALCANCE_ANIO * anios + ALCANCE_KMRED * km_red))
 
+    def _D_desde_celda(self, c):
+        """Lo que cuesta llegar desde cada celda gruesa hasta la celda c (km equivalentes)."""
+        from scipy.sparse.csgraph import dijkstra
+        return dijkstra(self._G, indices=[int(c)])[0][:self.nyc * self.nxc]
+
     def _peso_entrada(self):
         """Peso de cada celda gruesa para la familia que llega: cae con el costo de viaje desde la puerta más cercana."""
         if not hasattr(self, "km_mercado") or not self.puertas:
             return 1.0
         npu = len(self.puertas)
-        D = np.min(self.km_mercado[:npu], axis=0).reshape(self.nyc, self.nxc)
+        D = np.min(self.km_mercado[:npu, :self.nyc * self.nxc], axis=0).reshape(self.nyc, self.nxc)
         D = np.where(np.isfinite(D), D, 1e6)
         return np.exp(-D / self._alcance_colonizacion())
 
@@ -448,12 +453,24 @@ class Fase7:
         return aristas
 
     def _red_cercana(self, x_km, y_km):
+        """El punto de camino o calle más cercano (las puertas, que también son red para los senderos, no cuentan)."""
         geo = self._geo_red()
         if geo["arbol"] is None:
             return None
-        d, q = geo["arbol"].query([x_km * 1000, y_km * 1000])
-        P = geo["P"][q]
-        return float(P[0]) / 1000, float(P[1]) / 1000, float(d) / 1000
+        n = len(geo["P"])
+        k = min(n, 8)
+        d, q = geo["arbol"].query([x_km * 1000, y_km * 1000], k=k)
+        d, q = np.atleast_1d(d), np.atleast_1d(q)
+        for d_, q_ in zip(d, q):
+            if q_ < n and not str(geo["T"][q_]).startswith("puerta:"):
+                P = geo["P"][q_]
+                return float(P[0]) / 1000, float(P[1]) / 1000, float(d_) / 1000
+        ok = [i for i in range(n) if not str(geo["T"][i]).startswith("puerta:")]
+        if not ok:
+            return None
+        dd = np.hypot(geo["P"][ok, 0] - x_km * 1000, geo["P"][ok, 1] - y_km * 1000)
+        i = ok[int(np.argmin(dd))]
+        return float(geo["P"][i, 0]) / 1000, float(geo["P"][i, 1]) / 1000, float(dd.min()) / 1000
 
     def _celda_g(self, x_km, y_km):
         i = int(np.clip(y_km * 1000 / self.dx, 0, self.ny - 1)) // self.fc
@@ -470,7 +487,7 @@ class Fase7:
         if cg is None or cg.sum() <= 0 or not hasattr(self, "_G"):
             return 0.0, 0.0
         c = (i // self.fc) * self.nxc + j // self.fc
-        D = dijkstra(self._G, indices=[c])[0]
+        D = self._D_desde_celda(c)
         L = 0.0
         if con_camino:
             x, y = (j + 0.5) * self.dx / 1000, (i + 0.5) * self.dx / 1000
@@ -478,7 +495,7 @@ class Fase7:
             if r is not None:
                 L = r[2] * 1.3
                 cr = self._celda_g(r[0], r[1])
-                Dr = dijkstra(self._G, indices=[cr])[0]
+                Dr = self._D_desde_celda(cr)
                 D = np.minimum(D, L * FACTOR_CAMINO[2] * 1.6 + Dr)
         tar = self._tarifa()
         nuevo = np.maximum(0.0, D + dE) * tar
@@ -691,7 +708,7 @@ class Fase7:
                  for p in puertos if np.isfinite(Dw[p["agua"]])), default=None)
         if W is None:
             return 0.0
-        D = dijkstra(self._G, indices=[int(c_sitio)])[0]
+        D = self._D_desde_celda(int(c_sitio))
         tar = self._tarifa()
         nuevo = np.maximum(0.0, D + W) * tar
         return float(np.sum(cg * np.maximum(0.0, self.c_puerta.ravel() - nuevo)))
@@ -723,7 +740,7 @@ class Fase7:
             Dw, _, _ = self._dijkstra_agua([wa], 2)
             if not np.isfinite(Dw[wb]):
                 continue
-            D_old = float(dijkstra(self._G, indices=[a])[0][b])
+            D_old = float(self._D_desde_celda(a)[b])
             ah = t * 1000 * max(0.0, D_old - (float(Dw[wb]) + 2 * EMBARQUE_MUELLE + lado)) * tar
             celdas = [c for c in (a, b) if lejos(c)]
             if celdas:
@@ -882,6 +899,13 @@ class Fase7:
             out.append({"tipo": "muelle", "x": (j + 0.5) * self.dx / 1000, "y": (i + 0.5) * self.dx / 1000,
                         "ang": round(self._angulo_hacia(i, j, agua_nav), 3), "clase": n.get("clase", 2),
                         "chico": n.get("tipo") == "embarcadero", "ref": f"agua{k_n}"})
+        for cid, c_ in getattr(self, "cruces", {}).items():   # cruces en canoa (fase 11): un embarcadero en cada orilla
+            if c_.get("estado") != "canoa":
+                continue
+            for e, o in (("a", "b"), ("b", "a")):
+                ang = math.atan2(c_[o][1] - c_[e][1], c_[o][0] - c_[e][0])
+                out.append({"tipo": "muelle", "x": c_[e][0], "y": c_[e][1], "ang": round(ang, 3), "clase": 1,
+                            "chico": True, "ref": f"cruce{cid}{e}"})
         for y in getattr(self, "yacimientos", []):
             if not y.get("abierto"):
                 continue

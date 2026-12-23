@@ -145,14 +145,24 @@ class Fase5:
     def _geo_red(self):
         """Puntos de los caminos abiertos cada ~10 m (m), con su tramo; árbol para buscar el más cercano; máscara fina de
         celdas de camino; y las celdas gruesas que toca la red."""
-        clave = (id(self), getattr(self, "red_ver", 0))
+        clave = (id(self), getattr(self, "red_ver", 0), self._clave_calles())
         g = _CACHE.get("geo")
         if g is not None and g["clave"] == clave:
             return g
         from scipy.spatial import cKDTree
         P, T = [], []
+        for q_, pu in enumerate(getattr(self, "puertas", [])):  # la puerta misma es red: ahí llega el primer sendero
+            P.append(np.array([pu["x"], pu["y"]], float) * 1000)
+            T.append(f"puerta:{q_}")
+        for aid, pl in getattr(self, "planes", {}).items():    # las calles de los pueblos también son red (fase 11)
+            for c_ in pl.get("calles", []):
+                a, b = np.array(c_[:2], float) * 1000, np.array(c_[2:4], float) * 1000
+                n = max(1, int(math.ceil(math.hypot(*(b - a)) / max(self.dx, 10.0))))
+                for q in range(n + 1):
+                    P.append(a + (b - a) * q / n)
+                    T.append(f"calle:{aid}")
         for k, t in self._abiertos().items():
-            if t.get("cortado", -1) > self.semana:
+            if t.get("cortado", -1) > self.semana or t.get("tren"):
                 continue
             Q = np.asarray(t["xy"], float) * 1000.0
             for a, b in zip(Q[:-1], Q[1:]):
@@ -175,6 +185,20 @@ class Fase5:
         g = {"clave": clave, "P": P, "T": T, "arbol": cKDTree(P) if len(P) else None, "mask": mask, "nodos": nodos}
         _CACHE["geo"] = g
         return g
+
+    def _clave_calles(self):
+        """Una huella barata de las calles de todos los planos (cambia cuando aparecen o se rehacen calles)."""
+        rapida = tuple((aid, id(pl.get("calles")), len(pl.get("calles", []))) for aid, pl in getattr(self, "planes", {}).items())
+        c = _CACHE.get("clave_calles")
+        if c is not None and c[0] == (id(self), rapida):
+            return c[1]
+        out = 0.0
+        for aid, pl in getattr(self, "planes", {}).items():
+            C = pl.get("calles", [])
+            if C:
+                out += len(C) * 1000.003 + float(sum(c_[0] + 2 * c_[1] + 3 * c_[2] + 5 * c_[3] for c_ in C))
+        _CACHE["clave_calles"] = ((id(self), rapida), round(out, 3))
+        return round(out, 3)
 
     def _agua_ancha(self):
         """Máscara fina del agua que no se cruza a pie: lagos, mar y cauces de RIO_VADO_M o más de ancho (en caché)."""
@@ -423,14 +447,15 @@ class Fase5:
             return None
         i0, j0 = divmod(int(flat), self.nx)
         px, py = (j0 + 0.5) * self.dx, (i0 + 0.5) * self.dx
-        d, q = geo["arbol"].query([px, py], distance_upper_bound=SENDERO_MAX_M)
+        d, q = geo["arbol"].query([px, py])               # (fase 11: toda casa tiene sendero, quede donde quede)
         if not np.isfinite(d):
             return None
         qx, qy = geo["P"][q]
         if d <= 1.5 * self.dx:
             c = int((int(qy // self.dx) // self.fc) * self.nxc + int(qx // self.dx) // self.fc)
             return {"xy": [[round(px / 1000, 4), round(py / 1000, 4)], [round(qx / 1000, 4), round(qy / 1000, 4)]],
-                    "kmeq": d / 1000 * SENDERO_FACTOR, "nodo": c, "tid": geo["T"][q]}
+                    "kmeq": d / 1000 * SENDERO_FACTOR, "nodo": c, "tid": geo["T"][q],
+                    "punto": [round(qx / 1000, 4), round(qy / 1000, 4)]}
         s = max(1, int(round(SENDERO_PASO_M / self.dx)))
         pad = max(150.0, 0.4 * d)
         x0, x1 = min(px, qx) - pad, max(px, qx) + pad
@@ -494,7 +519,7 @@ class Fase5:
             dv[int(idx[ci, cj])] = np.inf
             dm = np.minimum(dm, dv)
         t = int(np.argmin(dm))
-        if not np.isfinite(dm[t]) or dm[t] / 1000 > 6 * SENDERO_MAX_M / 1000:
+        if not np.isfinite(dm[t]):
             return None
         via = None
         if extra is not None and not meta.ravel()[t] and np.isfinite(extra.ravel()[t]):
@@ -528,13 +553,14 @@ class Fase5:
             moja.append(0)
             o_ = vecinos["info"][via]
             return {**_con_moja(xy, moja), "kmeq": float(dm[t]) / 1000 * SENDERO_FACTOR, "nodo": o_["nodo"],
-                    "tid": o_["tid"], "via": o_["hid"]}
+                    "tid": o_["tid"], "via": o_["hid"], "punto": o_.get("punto")}
         dq, qq = geo["arbol"].query([(fj + 0.5) * self.dx, (fi + 0.5) * self.dx])
         qx_, qy_ = geo["P"][qq]                           # la punta se pega al camino, no al centro de la celda
         xy.append([round(float(qx_) / 1000, 4), round(float(qy_) / 1000, 4)])
         moja.append(0)
         return {**_con_moja(xy, moja), "kmeq": float(dm[t]) / 1000 * SENDERO_FACTOR,
-                "nodo": int((fi // self.fc) * self.nxc + fj // self.fc), "tid": geo["T"][qq]}
+                "nodo": int((fi // self.fc) * self.nxc + fj // self.fc), "tid": geo["T"][qq],
+                "punto": [round(float(qx_) / 1000, 4), round(float(qy_) / 1000, 4)]}
 
     def _actualizar_senderos(self, limite=150):
         """Rehace los senderos que cambiaron: casa nueva o corrida, su camino cerrado o cortado, o un camino nuevo a
@@ -551,7 +577,8 @@ class Fase5:
                 continue
             s = S.get(h.id)
             x, y = self._xy(h.casa)
-            sucio = (s is None or s.get("casa") != h.casa or (s.get("tid") and s["tid"] not in abiertos)
+            sucio = (s is None or s.get("casa") != h.casa
+                     or (s.get("tid") and s["tid"] not in abiertos and not str(s["tid"]).startswith(("calle:", "puerta:")))
                      or s.get("sucio") or (s.get("via") is not None and s["via"] not in S))
             if not sucio and s is not None:
                 for v, a0, b0, a1, b1 in cambios:
@@ -571,12 +598,25 @@ class Fase5:
         for k in list(S):
             if k not in vivos:
                 del S[k]
-        self._send_casa = {s["casa"]: (s["kmeq"], s["nodo"]) for s in S.values() if s.get("nodo") is not None}
+        self._send_casa = {s["casa"]: (s["kmeq"], s["nodo"], self._punto_de(s, S)) for s in S.values() if s.get("nodo") is not None}
         n_o = self._actualizar_senderos_obras(hechos)
         for s in getattr(self, "senderos_o", {}).values():   # la mina y el muelle también salen por su sendero
             if s.get("nodo") is not None:
-                self._send_casa[s["flat"]] = (s["kmeq"], s["nodo"])
+                self._send_casa[s["flat"]] = (s["kmeq"], s["nodo"], self._punto_de(s, S))
         return hechos + n_o
+
+    @staticmethod
+    def _punto_de(s, S):
+        """Dónde llega a la red el sendero s (siguiendo, si llega por el de un vecino, hasta el que toca la red)."""
+        n = 0
+        while s is not None and n < 80:
+            if s.get("via") is None:
+                return s.get("punto") or (s["xy"][-1] if s.get("xy") else None)
+            if s.get("punto"):
+                return s["punto"]
+            s = S.get(s["via"])
+            n += 1
+        return None
 
     def _sitios_obras(self):
         """Obras que necesitan su sendero al camino: minas abiertas y muelles o embarcaderos (abiertos o en obra).
@@ -622,7 +662,7 @@ class Fase5:
             Q = np.asarray(xy, float) * 1000
             L = np.r_[0.0, np.cumsum(np.hypot(np.diff(Q[:, 0]), np.diff(Q[:, 1])))]
             tot = max(L[-1], 1e-6)
-            o = {"hid": k, "nodo": s["nodo"], "tid": s.get("tid")}
+            o = {"hid": k, "nodo": s["nodo"], "tid": s.get("tid"), "punto": s.get("punto") or xy[-1]}
             mj = s.get("moja") or [0] * len(Q)
             for q in range(1, len(Q)):                    # la casa misma no es punta para otros (ni el agua)
                 if q < len(mj) and mj[q]:
@@ -909,6 +949,9 @@ class Fase5:
                     self.hitos.add("primera_trocha")
                     self._noticia("caminos", f"Los vecinos terminan la primera trocha del territorio: {t.get('nombre') or ''} "
                                              f"({_miles(t['largo_km'], 1)} km, a punta de convite).", x, y)
+                elif t.get("tipo") == "empalme":
+                    self._noticia("caminos", f"Queda abierto un empalme de {_miles(t['largo_km'], 1)} km: un pedazo de red "
+                                             f"que estaba suelto queda unido a la red principal.", x, y)
                 else:
                     self._noticia("caminos", f"Queda abierta la {t.get('nombre') or 'trocha'} ({_miles(t['largo_km'], 1)} km).", x, y)
 
@@ -1798,7 +1841,9 @@ class Fase5:
     def _ruta_rejilla(self, origen, destino):
         """Si el trazador no encuentra ruta: el camino más barato por el monte (rejilla), suavizado."""
         from scipy.sparse.csgraph import dijkstra
-        G = getattr(self, "_G", None)
+        G = getattr(self, "_Gm", None)                   # (fase 11: el monte solo, sin la red ni el sobrecosto)
+        if G is None:
+            G = getattr(self, "_G", None)
         if G is None:
             return None
         lado = self.lado_km

@@ -1543,7 +1543,8 @@ class Fase2:
         return {"caminos": cam, "minas": minas, "eventos_recientes": recientes, "servicios": serv,
                 "municipio": self.municipio, "tren": bool(self.tren), "trazados": traz,
                 "senderos": self.senderos_xy() if hasattr(self, "senderos_xy") else [],
-                "canoas": self.senderos_canoa() if hasattr(self, "senderos_canoa") else [],
+                "canoas": (self.senderos_canoa() if hasattr(self, "senderos_canoa") else [])
+                          + (self.cruces_vista() if hasattr(self, "cruces_vista") else []),
                 "obras": [{k: o[k] for k in ("tipo", "x", "y", "chico", "nombre", "ref") if k in o} for o in self.obras_vista()]
                 if hasattr(self, "obras_vista") else [],
                 "bancos": [{"x": b["x"], "y": b["y"], "nombre": b["nombre"], "id": b["id"]} for b in self.bancos_vista()] if hasattr(self, "bancos_vista") else [],

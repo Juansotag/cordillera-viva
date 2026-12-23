@@ -29,6 +29,7 @@ import territorio7 as T7
 import territorio8 as T8
 import territorio9 as T9
 import territorio10 as T10
+import territorio11 as T11
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SEM_ANIO = 52
@@ -153,7 +154,7 @@ class Hogar:
         self.boga = False
 
 
-class Partida(T10.FichasSociedad, T10.Fase10, T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
+class Partida(T11.Fase11, T10.FichasSociedad, T10.Fase10, T9.Fase9, T8.Fase8, T7.Fase7, T6.Fase6, T5.Fase5, T2.Fase2, T3.Fase3, T4.Fase4):
     """Estado completo de una partida. Se avanza con paso(); todo lo aleatorio sale de self.rng (repetible)."""
     _ESTACION = ESTACION
 
@@ -201,6 +202,7 @@ class Partida(T10.FichasSociedad, T10.Fase10, T9.Fase9, T8.Fase8, T7.Fase7, T6.F
         self._init_fase8()
         self._puertas_iniciales()
         self.puerto_auto_v = 1
+        self.red11_v, self.cruces = 1, {}               # (fase 11: una sola red desde el comienzo)
         self._recalcular_transporte()
         if hasattr(self, "_pedir_acceso"):              # la vía que une la puerta con el mundo de afuera
             self._pedir_acceso()
@@ -214,7 +216,7 @@ class Partida(T10.FichasSociedad, T10.Fase10, T9.Fase9, T8.Fase8, T7.Fase7, T6.F
 
     def __getstate__(self):
         d = dict(self.__dict__)
-        for k in ("apt", "_atr", "_atr_sem"):
+        for k in ("apt", "_atr", "_atr_sem", "_arbol_segs", "_G_ida"):
             d.pop(k, None)
         return d
 
@@ -2519,3 +2521,6 @@ def cargar_partida(carpeta):
 Partida._capacidad_base = Partida._capacidad
 for _nombre in ("_recalcular_transporte", "_mercado_celda", "_cmerc", "_cpuerta", "_capacidad"):
     setattr(Partida, _nombre, getattr(T5.Fase5, _nombre))
+# fase 11: una sola red de caminos (grafo de verdad; el monte casi no se cruza)
+for _nombre in ("_recalcular_transporte", "_mercado_celda", "_cmerc", "_cpuerta"):
+    setattr(Partida, _nombre, getattr(T11.Fase11, _nombre))
