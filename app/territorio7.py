@@ -33,6 +33,7 @@ PAGO_MUNI_ANIOS, PAGO_NACION_ANIOS = 6.0, 10.0
 COSTO_PUERTO = {"puerto_mar": 2500.0, "puerto_rio": 1500.0}
 COSTO_PUERTO_MUNI = 600.0       # un puerto fluvial pequeño que puede hacer el municipio
 CARGA_PUERTO_T = 10.0           # la Nación estudia un puerto si el territorio mueve al menos esto con el exterior
+ORILLA_OBRA_M = (4.0, 16.0)     # un puerto o un muelle va en tierra firme, a esta distancia [m] de la orilla que se ve
 PUERTO_JUNTO_M = 300.0          # una puerta puesta a mano a menos de esto de agua navegable que sale del mapa es un puerto
 CARGA_NUEVA_MAX = 4.0           # con una salida más barata la carga crece, como mucho a este múltiplo (regla de la mitad)
 JORNALES_EMBARCADERO = 80.0     # un embarcadero de los vecinos (convite)
@@ -79,6 +80,7 @@ class Fase7:
         self._migrar_fase7_base()
         if getattr(self, "salidas_v", 0) >= 2:
             self._migrar_puerto_auto()
+            self._migrar_obras_orilla()
 
     def _migrar_fase7_base(self):
         if getattr(self, "salidas_v", 0) == 1:
@@ -139,8 +141,46 @@ class Fase7:
         medio = "barcos" if tipo == "puerto_mar" else ("vapores" if cl >= 3 else "champanes")
         self._noticia("caminos", f"Abre {al_de(p['nombre'], '')} junto a {al_de(q0['nombre'], '')}: la parada queda "
                                  f"sobre agua navegable y los {medio} sacan la carga por ahí.", p["x"], p["y"])
+        self._pedir_camino_salida(p)
         self._red_agua()
         self._recalcular_transporte()
+
+    def _migrar_obras_orilla(self):
+        """Partidas de antes: los puertos, muelles y embarcaderos quedaban en la celda junto a la línea del río, que en un
+        río ancho está en mitad del agua. Se corren a la orilla que se ve y, si no les llega ningún camino, piden el
+        suyo hasta la red."""
+        if getattr(self, "obras_orilla_v", 0) >= 1:
+            return
+        self.obras_orilla_v = 1
+        if not hasattr(self, "_orilla_vis"):
+            return
+        dov, _ = self._orilla_vis()
+        movidos = 0
+        for p in self.puertas:
+            if not str(p.get("tipo", "")).startswith("puerto"):
+                continue
+            i, j = int(p["i"]), int(p["j"])
+            if dov[i, j] < ORILLA_OBRA_M[0]:
+                o = self._orilla_cerca(i, j, 600.0, clase_min=1)
+                if o is not None and dov[o] >= ORILLA_OBRA_M[0]:
+                    for a in self.asentamientos:       # su caserío (si todavía no tiene plano) se corre con él
+                        if a.get("puerta") and a["i"] == i and a["j"] == j and a["id"] not in getattr(self, "planes", {}):
+                            a["i"], a["j"] = int(o[0]), int(o[1])
+                    p["i"], p["j"] = int(o[0]), int(o[1])
+                    p["x"], p["y"] = (o[1] + 0.5) * self.dx / 1000, (o[0] + 0.5) * self.dx / 1000
+                    movidos += 1
+        self._conectar_puertos()
+        for n in getattr(self, "nodos_agua", []):
+            s_ = n.get("sitio")
+            if not s_ or dov[int(s_[0]), int(s_[1])] >= ORILLA_OBRA_M[0]:
+                continue
+            o = self._orilla_cerca(int(s_[0]), int(s_[1]), 400.0, clase_min=1)
+            if o is not None and dov[o] >= ORILLA_OBRA_M[0]:
+                n["sitio"] = [int(o[0]), int(o[1])]
+                movidos += 1
+        if movidos:
+            self._red_agua()
+            self._recalcular_transporte()
 
     def _series_fase7_alta(self):
         n = len(self.series.get("semana", []))
@@ -279,6 +319,22 @@ class Fase7:
         orilla &= self._interior(i0, i1, j0, j1)
         if not orilla.any():
             return None
+        # el río se guarda con una celda de ancho, pero se ve con su ancho real: la obra va en la orilla que se ve (tierra
+        # firme a ORILLA_OBRA_M del agua), del agua navegable y no de un arroyo vecino
+        if hasattr(self, "_orilla_vis"):
+            from scipy.ndimage import distance_transform_edt
+            dov, W = self._orilla_vis()
+            dv, Wv = dov[i0:i1, j0:j1], W[i0:i1, j0:j1]
+            dnav = distance_transform_edt(~nav) * self.dx
+            firme = (self.uso[i0:i1, j0:j1] != ROCA_U) & (self.uso[i0:i1, j0:j1] != AGUA_U) & ~np.asarray(self.agua[i0:i1, j0:j1], bool)
+            firme &= self._interior(i0, i1, j0, j1)
+            de_este = dnav <= np.minimum(Wv, 400.0) / 2 + dv + 15.0
+            for pmax in (0.6, 1.2):
+                vis = firme & de_este & (dv >= ORILLA_OBRA_M[0]) & (dv <= ORILLA_OBRA_M[1]) & (self.pend[i0:i1, j0:j1] < pmax)
+                if vis.any():
+                    yy, xx = np.nonzero(vis)
+                    q = int(np.argmin((yy + i0 - i) ** 2 + (xx + j0 - j) ** 2))
+                    return int(yy[q] + i0), int(xx[q] + j0)
         yy, xx = np.nonzero(orilla)
         q = int(np.argmin((yy + i0 - i) ** 2 + (xx + j0 - j) ** 2))
         return int(yy[q] + i0), int(xx[q] + j0)
@@ -440,6 +496,18 @@ class Fase7:
         self._salida_por_tierra()
         self._puerto_exterior()
         self._nodos_nuevos()
+        self._conectar_puertos()
+
+    def _conectar_puertos(self):
+        """Un puerto no queda suelto en la orilla: si ningún camino le llega (a 40 m), pide el suyo hasta la red."""
+        for p in self.puertas:
+            if not str(p.get("tipo", "")).startswith("puerto"):
+                continue
+            if any(j_.get("clave", "").startswith(f"s{p['id']}_") for j_ in getattr(self, "trazos_pendientes", [])):
+                continue
+            r = self._red_cercana(p["x"], p["y"])
+            if r is not None and r[2] > 0.04:
+                self._pedir_camino_salida(p)
 
     def _pagar_obra_muni(self, costo):
         """El municipio paga una obra; si no le alcanza, se endeuda (fase 6/8). Devuelve False si no puede."""
@@ -510,7 +578,12 @@ class Fase7:
 
     def _pedir_camino_salida(self, p):
         r = self._red_cercana(p["x"], p["y"])
-        if r is None or r[2] < 0.1:
+        if r is None or r[2] < 0.02:
+            return
+        if r[2] < 0.1:
+            # muy cerca de la red (un puerto a la orilla del pueblo): un tramo corto y derecho, abierto de una vez
+            xy = [[round(p["x"], 4), round(p["y"], 4)], [round(r[0], 4), round(r[1], 4)]]
+            self._abrir_camino_salida({"nivel": 2, "nombre": f"camino {al_de(p['nombre'], 'de')}"}, xy, self._ruta_de_eje(xy))
             return
         pend = getattr(self, "trazos_pendientes", [])
         pend.append({"clave": f"s{p['id']}_{self.semana}", "tipo": "salida", "origen": [round(p["x"], 4), round(p["y"], 4)],
@@ -781,6 +854,8 @@ class Fase7:
         (radianes, en el plano x-y del mapa)."""
         out = []
         agua_nav = self.nav >= 1
+        if hasattr(self, "_orilla_vis"):                 # (desde la orilla, hacia el agua que se ve)
+            agua_nav = agua_nav | (self._orilla_vis()[0] < 0)
         for p in self.puertas:
             i, j = p["i"], p["j"]
             if str(p.get("tipo", "")).startswith("puerto"):

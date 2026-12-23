@@ -1043,7 +1043,10 @@ class Fase5:
             # empalma con el primer camino que toca (no corre en paralelo) y no se mete al agua que no se vadea
             Q0 = np.asarray(xy, float)
             L0 = float(np.hypot(np.diff(Q0[:, 0]), np.diff(Q0[:, 1])).sum())
+            xy0 = xy
             xy, motivo = self._recortar_trocha(xy)
+            if xy is None and tipo == "salida" and motivo == "agua":
+                xy = xy0                                  # el camino de un puerto arranca en la orilla: se hace entero
             if xy is None:
                 # el origen ya está junto a un camino o solo se llega por agua: esa zona no vuelve a pedir en un año
                 x0, y0 = job["origen"]
